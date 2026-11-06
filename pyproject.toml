@@ -1,6 +1,6 @@
 [project]
 name = "cnvrtr-core"
-version = "0.1.0"
+version = "0.1.1"
 description = "Cnvrtr Universal: Engine für PDF/Bild zu DOCX"
 requires-python = ">=3.12,<3.14"
 dependencies = ["pypdfium2", "pillow", "python-docx"]

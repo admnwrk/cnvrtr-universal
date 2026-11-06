@@ -170,7 +170,9 @@ def licenses(native: list[str]) -> None:
 
 
 def collect(version: str) -> None:
-    DIST.mkdir(exist_ok=True)
+    # Alte Installer entfernen, damit release.py nur die aktuelle Version hochlädt.
+    shutil.rmtree(DIST, ignore_errors=True)
+    DIST.mkdir()
     bundle = ROOT / "app" / "target" / "release" / "bundle"
     patterns = {"Darwin": ["dmg/*.dmg"], "Linux": ["deb/*.deb", "appimage/*.AppImage"],
                 "Windows": ["nsis/*.exe", "msi/*.msi"]}[SYSTEM]

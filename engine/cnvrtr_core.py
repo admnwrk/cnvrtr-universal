@@ -24,6 +24,12 @@ IS_WINDOWS = os.name == "nt"
 MIN_TEXT_CHARS = 20
 
 
+def clean_text(text: str) -> str:
+    """Macht Text XML-tauglich. PDFium liefert manche Bindestriche als U+0002."""
+    text = text.replace("\x02", "-")
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", text)
+
+
 def find_tesseract() -> tuple[str, dict]:
     """Bevorzugt die mitgelieferte Kopie, sonst die Installation im PATH (Entwicklung)."""
     exe = "tesseract.exe" if IS_WINDOWS else "tesseract"
@@ -85,7 +91,7 @@ def convert(src: Path, dst: Path, lang: str) -> dict:
         if pages:
             doc.add_page_break()
         for line in page_lines:
-            doc.add_paragraph(line)
+            doc.add_paragraph(clean_text(line))
         pages += 1
         lines += len(page_lines)
         ocr_pages += used_ocr
