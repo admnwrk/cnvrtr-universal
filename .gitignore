@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+build/
+dist/
+app/target/
+app/gen/
+spike/out/
+spike/private/
+.DS_Store
+*.traineddata

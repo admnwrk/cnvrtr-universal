@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Cnvrtr Universal</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px system-ui, sans-serif; margin: 32px; background: Canvas; color: CanvasText; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p { margin: 0 0 24px; opacity: .7; }
+  button { font: inherit; padding: 10px 18px; }
+  pre { white-space: pre-wrap; margin-top: 24px; }
+</style>
+<h1>Cnvrtr Universal</h1>
+<p>PDF oder Bild in ein bearbeitbares Word-Dokument umwandeln. Vorabversion.</p>
+<button id="pick">Datei wählen und umwandeln</button>
+<pre id="status" role="status"></pre>
+<script>
+  const { invoke } = window.__TAURI__.core;
+  const { open, save } = window.__TAURI__.dialog;
+  const pick = document.getElementById("pick");
+  const status = document.getElementById("status");
+  pick.onclick = async () => {
+    const input = await open({ filters: [{ name: "PDF oder Bild", extensions: ["pdf", "png", "jpg", "jpeg", "tif", "tiff"] }] });
+    if (!input) return;
+    const output = await save({ defaultPath: input.replace(/\.[^.\\/]+$/, "") + ".docx", filters: [{ name: "Word", extensions: ["docx"] }] });
+    if (!output) return;
+    pick.disabled = true;
+    status.textContent = "Wird umgewandelt …";
+    try {
+      const result = JSON.parse(await invoke("convert", { input, output }));
+      status.textContent = `Fertig: ${result.pages} Seite(n), davon ${result.ocrPages} per OCR.\n${result.output}`;
+    } catch (error) {
+      status.textContent = "Fehler: " + error;
+    } finally {
+      pick.disabled = false;
+    }
+  };
+</script>
+</html>
