@@ -1,0 +1,123 @@
+// Spalten je Zeile: Schlüssel, de, en, fr, es, it. %s sind Platzhalter in fester Reihenfolge.
+const STRING_TABLE = `
+settings|Einstellungen|Settings|Réglages|Ajustes|Impostazioni
+done|Fertig|Done|Terminé|Listo|Fine
+mergeToggle|PDFs zusammenführen|Merge PDFs|Fusionner des PDF|Combinar PDF|Unisci PDF
+open|Öffnen|Open|Ouvrir|Abrir|Apri
+reveal|Im Ordner zeigen|Show in folder|Afficher dans le dossier|Mostrar en la carpeta|Mostra nella cartella
+pick|Dateien wählen|Choose files|Choisir des fichiers|Elegir archivos|Scegli file
+paste|Aus Zwischenablage|From clipboard|Depuis le presse-papiers|Desde el portapapeles|Dagli appunti
+cancel|Abbrechen|Cancel|Annuler|Cancelar|Annulla
+skipAi|KI überspringen|Skip AI|Ignorer l’IA|Omitir IA|Salta IA
+dropTitle|Dateien hier ablegen|Drop files here|Déposez les fichiers ici|Suelte los archivos aquí|Trascina qui i file
+dropSub|PDF, PNG, JPG, TIFF, BMP. Einfügen mit Strg/⌘+V|PDF, PNG, JPG, TIFF, BMP. Paste with Ctrl/⌘+V|PDF, PNG, JPG, TIFF, BMP. Coller avec Ctrl/⌘+V|PDF, PNG, JPG, TIFF, BMP. Pegar con Ctrl/⌘+V|PDF, PNG, JPG, TIFF, BMP. Incolla con Ctrl/⌘+V
+mergeDropTitle|PDFs zum Zusammenführen ablegen|Drop PDFs to merge|Déposez les PDF à fusionner|Suelte los PDF que quiere combinar|Trascina i PDF da unire
+mergeDropSub|Die Reihenfolge der Dateien bestimmt die Seitenfolge|File order sets the page order|L’ordre des fichiers détermine celui des pages|El orden de los archivos fija el de las páginas|L’ordine dei file determina quello delle pagine
+ready|Bereit|Ready|Prêt|Listo|Pronto
+failed|Fehler|Error|Erreur|Error|Errore
+cancelled|Abgebrochen|Cancelled|Annulé|Cancelado|Annullato
+loadingFile|Datei wird geladen …|Loading file …|Chargement du fichier …|Cargando archivo …|Caricamento del file …
+stageText|Text wird gelesen: Seite %s von %s|Reading text: page %s of %s|Lecture du texte : page %s sur %s|Leyendo texto: página %s de %s|Lettura del testo: pagina %s di %s
+stageOcr|Texterkennung: Seite %s von %s|Recognizing text: page %s of %s|Reconnaissance : page %s sur %s|Reconociendo texto: página %s de %s|Riconoscimento: pagina %s di %s
+stageAi|KI korrigiert den Text …|AI is correcting the text …|L’IA corrige le texte …|La IA corrige el texto …|L’IA corregge il testo …
+stageBuild|Dokument wird geschrieben …|Writing document …|Écriture du document …|Escribiendo documento …|Scrittura del documento …
+doneOne|Fertig: %s|Done: %s|Terminé : %s|Listo: %s|Fatto: %s
+doneMany|Fertig: %s Dokumente|Done: %s documents|Terminé : %s documents|Listo: %s documentos|Fatto: %s documenti
+batchTitle|Mehrere Dateien|Several files|Plusieurs fichiers|Varios archivos|Più file
+batchText|%s Dateien ausgewählt. Wie soll umgewandelt werden?|%s files selected. How should they be converted?|%s fichiers sélectionnés. Comment les convertir ?|%s archivos seleccionados. ¿Cómo convertirlos?|%s file selezionati. Come convertirli?
+batchMerge|Ein Dokument|One document|Un document|Un documento|Un documento
+batchSeparate|Je ein Dokument|One each|Un par fichier|Uno por archivo|Uno per file
+mergeTitle|PDFs zusammenführen|Merge PDFs|Fusionner des PDF|Combinar PDF|Unisci PDF
+mergeText|%s PDFs. Text erkennen oder nur als PDF speichern?|%s PDFs. Recognize text or just save as PDF?|%s PDF. Reconnaître le texte ou seulement enregistrer en PDF ?|%s PDF. ¿Reconocer el texto o solo guardar como PDF?|%s PDF. Riconoscere il testo o salvare solo come PDF?
+mergeRecognize|Erkennen|Recognize|Reconnaître|Reconocer|Riconosci
+mergeSave|Als PDF speichern|Save as PDF|Enregistrer en PDF|Guardar como PDF|Salva come PDF
+mergedName|Zusammengefuehrt|Merged|Fusionne|Combinado|Unito
+chooseFolder|Zielordner wählen|Choose destination folder|Choisir le dossier de destination|Elegir carpeta de destino|Scegli la cartella di destinazione
+filterAll|PDF oder Bild|PDF or image|PDF ou image|PDF o imagen|PDF o immagine
+filterPdf|PDF|PDF|PDF|PDF|PDF
+errNoContent|Im Dokument wurde kein Text erkannt.|No text was recognized in the document.|Aucun texte reconnu dans le document.|No se reconoció texto en el documento.|Nessun testo riconosciuto nel documento.
+errUnsupported|Dieser Dateityp wird nicht unterstützt.|This file type is not supported.|Ce type de fichier n’est pas pris en charge.|Este tipo de archivo no es compatible.|Questo tipo di file non è supportato.
+errMergeOnlyPdf|Zusammenführen geht nur mit PDFs.|Only PDFs can be merged.|Seuls les PDF peuvent être fusionnés.|Solo se pueden combinar PDF.|Si possono unire solo PDF.
+errNoClipboardImage|In der Zwischenablage ist kein Bild.|There is no image on the clipboard.|Le presse-papiers ne contient pas d’image.|No hay ninguna imagen en el portapapeles.|Negli appunti non c’è alcuna immagine.
+errClipboard|Zugriff verweigert. Bitte mit Strg/⌘+V einfügen.|Access denied. Please paste with Ctrl/⌘+V.|Accès refusé. Collez avec Ctrl/⌘+V.|Acceso denegado. Pegue con Ctrl/⌘+V.|Accesso negato. Incolla con Ctrl/⌘+V.
+tabGeneral|Allgemein|General|Général|General|Generale
+tabOutput|Ausgabe|Output|Sortie|Salida|Output
+tabText|Text|Text|Texte|Texto|Testo
+tabAi|KI|AI|IA|IA|IA
+language|Sprache|Language|Langue|Idioma|Lingua
+theme|Erscheinungsbild|Appearance|Apparence|Apariencia|Aspetto
+themeSystem|System|System|Système|Sistema|Sistema
+themeLight|Hell|Light|Clair|Claro|Chiaro
+themeDark|Dunkel|Dark|Sombre|Oscuro|Scuro
+autoOpen|Dokument nach dem Umwandeln öffnen|Open document after converting|Ouvrir le document après la conversion|Abrir el documento tras convertir|Apri il documento dopo la conversione
+format|Ausgabeformat|Output format|Format de sortie|Formato de salida|Formato di output
+quality|Scan-Auflösung|Scan resolution|Résolution de numérisation|Resolución de escaneo|Risoluzione di scansione
+qualityDraft|Entwurf (100 dpi)|Draft (100 dpi)|Brouillon (100 dpi)|Borrador (100 ppp)|Bozza (100 dpi)
+qualityStandard|Standard (150 dpi)|Standard (150 dpi)|Standard (150 dpi)|Estándar (150 ppp)|Standard (150 dpi)
+qualityHigh|Hoch (220 dpi)|High (220 dpi)|Élevée (220 dpi)|Alta (220 ppp)|Alta (220 dpi)
+qualityMax|Maximal (300 dpi)|Maximum (300 dpi)|Maximale (300 dpi)|Máxima (300 ppp)|Massima (300 dpi)
+pageFormat|Seitenformat|Page format|Format de page|Formato de página|Formato pagina
+pageAuto|Aus der Quelle übernehmen|Take from source|Reprendre de la source|Tomar del original|Riprendi dall’originale
+pageManual|Selbst festlegen|Set manually|Définir manuellement|Definir manualmente|Imposta manualmente
+orientation|Ausrichtung|Orientation|Orientation|Orientación|Orientamento
+portrait|Hochformat|Portrait|Portrait|Vertical|Verticale
+landscape|Querformat|Landscape|Paysage|Horizontal|Orizzontale
+saveNext|Neben der Originaldatei speichern|Save next to the original file|Enregistrer à côté du fichier d’origine|Guardar junto al archivo original|Salva accanto al file originale
+saveNextOn|Speichert ohne Rückfrage. Vorhandene Dateien bleiben erhalten.|Saves without asking. Existing files are kept.|Enregistre sans demander. Les fichiers existants sont conservés.|Guarda sin preguntar. Los archivos existentes se conservan.|Salva senza chiedere. I file esistenti vengono mantenuti.
+saveNextOff|Fragt jedes Mal nach dem Speicherort.|Asks for the location every time.|Demande l’emplacement à chaque fois.|Pregunta la ubicación cada vez.|Chiede ogni volta la posizione.
+ocrLanguages|Texterkennung: Sprachen|Text recognition: languages|Reconnaissance : langues|Reconocimiento: idiomas|Riconoscimento: lingue
+downloadHint|„Laden“ holt das Sprachpaket einmalig von GitHub. Danach läuft es offline.|“Download” fetches the language pack once from GitHub. After that it works offline.|« Télécharger » récupère une fois le pack sur GitHub. Il fonctionne ensuite hors ligne.|«Descargar» obtiene el paquete una vez desde GitHub. Después funciona sin conexión.|«Scarica» prende il pacchetto una volta da GitHub. Poi funziona offline.
+load|Laden|Download|Télécharger|Descargar|Scarica
+loading|Lädt …|Loading …|Chargement …|Cargando …|Caricamento …
+downloadFailed|Download fehlgeschlagen.|Download failed.|Échec du téléchargement.|Error de descarga.|Download non riuscito.
+template|Word-Vorlage|Word template|Modèle Word|Plantilla de Word|Modello Word
+noTemplate|Keine Vorlage|No template|Aucun modèle|Sin plantilla|Nessun modello
+templateHint|Nur für DOCX. Die Formatvorlagen der Datei bestimmen dann das Aussehen.|DOCX only. The file’s styles then determine the look.|DOCX uniquement. Les styles du fichier définissent alors l’apparence.|Solo DOCX. Los estilos del archivo definen entonces el aspecto.|Solo DOCX. Gli stili del file determinano l’aspetto.
+choose|Wählen|Choose|Choisir|Elegir|Scegli
+remove|Entfernen|Remove|Retirer|Quitar|Rimuovi
+save|Speichern|Save|Enregistrer|Guardar|Salva
+typography|Schriften|Fonts|Polices|Fuentes|Caratteri
+presetSans|Serifenlos|Sans-serif|Sans empattement|Sin serifa|Senza grazie
+presetSerif|Serif|Serif|Avec empattement|Con serifa|Con grazie
+font|Schrift|Font|Police|Fuente|Carattere
+size|Größe|Size|Taille|Tamaño|Dimensione
+bold|Fett|Bold|Gras|Negrita|Grassetto
+level_h1|H1|H1|H1|H1|H1
+level_h2|H2|H2|H2|H2|H2
+level_h3|H3|H3|H3|H3|H3
+level_h4|H4|H4|H4|H4|H4
+level_h5|H5|H5|H5|H5|H5
+level_h6|H6|H6|H6|H6|H6
+level_body|Fließtext|Body|Corps|Cuerpo|Corpo
+level_small|Klein|Small|Petit|Pequeño|Piccolo
+lang_deu|Deutsch|German|Allemand|Alemán|Tedesco
+lang_eng|Englisch|English|Anglais|Inglés|Inglese
+lang_fra|Französisch|French|Français|Francés|Francese
+lang_spa|Spanisch|Spanish|Espagnol|Español|Spagnolo
+lang_ita|Italienisch|Italian|Italien|Italiano|Italiano
+lang_por|Portugiesisch|Portuguese|Portugais|Portugués|Portoghese
+lang_nld|Niederländisch|Dutch|Néerlandais|Neerlandés|Olandese
+lang_pol|Polnisch|Polish|Polonais|Polaco|Polacco
+lang_tur|Türkisch|Turkish|Turc|Turco|Turco
+lang_rus|Russisch|Russian|Russe|Ruso|Russo
+lang_jpn|Japanisch|Japanese|Japonais|Japonés|Giapponese
+lang_chi_sim|Chinesisch (vereinfacht)|Chinese (simplified)|Chinois (simplifié)|Chino (simplificado)|Cinese (semplificato)
+aiEnabled|Text mit KI korrigieren|Correct text with AI|Corriger le texte avec l’IA|Corregir el texto con IA|Correggi il testo con l’IA
+aiHint|Korrigiert eindeutige Erkennungsfehler und Überschriftenebenen. Tabellen bleiben unberührt. Schlägt der Aufruf fehl, bleibt der erkannte Text erhalten.|Fixes clear recognition errors and heading levels. Tables stay untouched. If the call fails, the recognized text is kept.|Corrige les erreurs évidentes et les niveaux de titre. Les tableaux restent intacts. En cas d’échec, le texte reconnu est conservé.|Corrige errores claros y niveles de título. Las tablas no se tocan. Si falla, se conserva el texto reconocido.|Corregge errori evidenti e livelli dei titoli. Le tabelle restano intatte. In caso di errore resta il testo riconosciuto.
+aiMethod|Verfahren|Method|Méthode|Método|Metodo
+aiDirect|Anbieter direkt (eigener Schlüssel)|Provider directly (own key)|Fournisseur direct (clé personnelle)|Proveedor directo (clave propia)|Fornitore diretto (chiave propria)
+aiOllama|Ollama oder Open WebUI (eigener Server)|Ollama or Open WebUI (own server)|Ollama ou Open WebUI (serveur personnel)|Ollama u Open WebUI (servidor propio)|Ollama o Open WebUI (server proprio)
+aiProvider|Anbieter|Provider|Fournisseur|Proveedor|Fornitore
+aiUrl|Server-Adresse|Server address|Adresse du serveur|Dirección del servidor|Indirizzo del server
+aiModel|Modell|Model|Modèle|Modelo|Modello
+aiKey|API-Schlüssel|API key|Clé API|Clave API|Chiave API
+keyStored|Schlüssel im Schlüsselbund des Systems hinterlegt.|Key stored in the system keychain.|Clé enregistrée dans le trousseau du système.|Clave guardada en el llavero del sistema.|Chiave salvata nel portachiavi di sistema.
+keyMissing|Noch kein Schlüssel hinterlegt.|No key stored yet.|Aucune clé enregistrée.|Aún no hay clave guardada.|Nessuna chiave salvata.
+aiExternal|Achtung: Der Dokumenttext wird an den gewählten Anbieter gesendet. Für vertrauliche Unterlagen einen eigenen Server nutzen.|Note: the document text is sent to the chosen provider. Use your own server for confidential documents.|Attention : le texte du document est envoyé au fournisseur choisi. Utilisez votre propre serveur pour les documents confidentiels.|Atención: el texto del documento se envía al proveedor elegido. Use un servidor propio para documentos confidenciales.|Attenzione: il testo del documento viene inviato al fornitore scelto. Per documenti riservati usa un server proprio.
+`;
+
+const STRINGS = { de: {}, en: {}, fr: {}, es: {}, it: {} };
+for (const row of STRING_TABLE.trim().split("\n")) {
+  const [key, ...values] = row.split("|");
+  Object.keys(STRINGS).forEach((language, index) => { STRINGS[language][key] = values[index]; });
+}

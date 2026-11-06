@@ -1,8 +1,8 @@
 # Cnvrtr Universal
 
-Wandelt PDFs und Bilder, auch Scans ohne Textebene, in bearbeitbare Word-Dokumente um. Läuft unter Windows, macOS und Linux und arbeitet lokal.
+Wandelt PDFs und Bilder, auch Scans ohne Textebene, in bearbeitbare Dokumente um (DOCX, RTF, ODT). Gebaut für Windows, macOS und Linux. Die Umwandlung läuft lokal; nur die optionale KI-Korrektur und das Laden weiterer Sprachen nutzen das Netz.
 
-**Status: Vorabversion.** Der Funktionsumfang der Mac-App Cnvrtr ist noch nicht erreicht, siehe [docs/releases/v0.2.0.md](docs/releases/v0.1.1.md).
+**Status: Vorabversion.** Unterschiede zur Mac-App und offene Prüfungen stehen in [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md).
 
 - **Installer laden:** [Releases](https://github.com/admnwrk/cnvrtr-universal/releases)
 - **Selbst bauen:** [docs/BUILD.md](docs/BUILD.md)

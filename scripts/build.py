@@ -159,10 +159,12 @@ def tauri_cli() -> list[str]:
 
 def licenses(native: list[str]) -> None:
     text = output(sys.executable, "-m", "piplicenses", "--format=plain-vertical", "--with-license-file",
-                  "--no-license-path", "--packages", "pypdfium2", "pillow", "python-docx", "lxml", "typing-extensions")
+                  "--no-license-path", "--packages", "pypdfium2", "pillow", "python-docx", "lxml", "typing-extensions",
+                  "numpy", "odfpy", "defusedxml", "truststore")
     report = [
         "Cnvrtr Universal: Drittanbieter-Komponenten", "",
-        "Tesseract OCR: Apache-2.0", "tessdata_fast: siehe tesseract/tessdata/LICENSE", "",
+        "Tesseract OCR: Apache-2.0", "tessdata_fast: siehe tesseract/tessdata/LICENSE",
+        "odfpy: Mehrfachlizenz, hier genutzt unter Apache-2.0", "",
         "Mitgelieferte native Bibliotheken von Tesseract (Lizenzen je Build prüfen):",
         *[f"  {name}" for name in native], "", text,
     ]
@@ -205,7 +207,8 @@ def main() -> None:
     step("Engine packen")
     run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--name", "cnvrtr_core",
         "--distpath", STAGE, "--workpath", BUILD / "pyi", "--specpath", BUILD / "pyi",
-        "--collect-all", "pypdfium2", "--collect-all", "docx", ROOT / "engine" / "cnvrtr_core.py")
+        "--collect-all", "pypdfium2", "--collect-all", "docx", "--collect-submodules", "odf",
+        "--paths", ROOT / "engine", ROOT / "engine" / "cnvrtr_core.py")
 
     step("Lizenzen erfassen")
     licenses(native)

@@ -1,39 +1,107 @@
 <!doctype html>
 <html lang="de">
+<head>
 <meta charset="utf-8">
 <title>Cnvrtr Universal</title>
-<style>
-  :root { color-scheme: light dark; }
-  body { font: 15px system-ui, sans-serif; margin: 32px; background: Canvas; color: CanvasText; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  p { margin: 0 0 24px; opacity: .7; }
-  button { font: inherit; padding: 10px 18px; }
-  pre { white-space: pre-wrap; margin-top: 24px; }
-</style>
-<h1>Cnvrtr Universal</h1>
-<p>PDF oder Bild in ein bearbeitbares Word-Dokument umwandeln. Vorabversion.</p>
-<button id="pick">Datei wählen und umwandeln</button>
-<pre id="status" role="status"></pre>
-<script>
-  const { invoke } = window.__TAURI__.core;
-  const { open, save } = window.__TAURI__.dialog;
-  const pick = document.getElementById("pick");
-  const status = document.getElementById("status");
-  pick.onclick = async () => {
-    const input = await open({ filters: [{ name: "PDF oder Bild", extensions: ["pdf", "png", "jpg", "jpeg", "tif", "tiff"] }] });
-    if (!input) return;
-    const output = await save({ defaultPath: input.replace(/\.[^.\\/]+$/, "") + ".docx", filters: [{ name: "Word", extensions: ["docx"] }] });
-    if (!output) return;
-    pick.disabled = true;
-    status.textContent = "Wird umgewandelt …";
-    try {
-      const result = JSON.parse(await invoke("convert", { input, output }));
-      status.textContent = `Fertig: ${result.pages} Seite(n), davon ${result.ocrPages} per OCR.\n${result.output}`;
-    } catch (error) {
-      status.textContent = "Fehler: " + error;
-    } finally {
-      pick.disabled = false;
-    }
-  };
-</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><strong>Cnvrtr</strong><button id="open-settings" class="plain" data-i18n="settings"></button></header>
+<main>
+  <div class="top">
+    <label class="check"><input type="checkbox" id="merge-mode"> <span data-i18n="mergeToggle"></span></label>
+    <div id="result-actions" hidden>
+      <button id="open-result" class="plain" data-i18n="open"></button>
+      <button id="reveal-result" class="plain" data-i18n="reveal"></button>
+    </div>
+  </div>
+  <section id="drop" aria-labelledby="drop-title">
+    <h1 id="drop-title"></h1>
+    <p id="drop-sub"></p>
+  </section>
+  <div id="status-area" role="status" aria-live="polite">
+    <div id="progress" hidden><span id="progress-text"></span><progress id="progress-bar" max="1" value="0"></progress></div>
+    <button id="cancel" hidden></button>
+    <p id="message"></p>
+    <ul id="warnings"></ul>
+  </div>
+  <div class="actions">
+    <button id="pick" class="primary" data-i18n="pick"></button>
+    <button id="paste" data-i18n="paste"></button>
+  </div>
+</main>
+<footer><span id="status-line"></span><span id="version"></span></footer>
+
+<dialog id="choice">
+  <h2 id="choice-title"></h2>
+  <p id="choice-text"></p>
+  <div class="actions end">
+    <button id="choice-cancel" data-i18n="cancel"></button>
+    <button id="choice-b"></button>
+    <button id="choice-a" class="primary"></button>
+  </div>
+</dialog>
+
+<dialog id="settings">
+  <div class="settings-head">
+    <h2 data-i18n="settings"></h2>
+    <button id="close-settings" class="primary" data-i18n="done"></button>
+  </div>
+  <nav role="tablist">
+    <button role="tab" data-tab="general" data-i18n="tabGeneral"></button>
+    <button role="tab" data-tab="output" data-i18n="tabOutput"></button>
+    <button role="tab" data-tab="text" data-i18n="tabText"></button>
+    <button role="tab" data-tab="ai" data-i18n="tabAi"></button>
+  </nav>
+  <div class="panes">
+    <section data-pane="general">
+      <label><span data-i18n="language"></span><select id="s-uiLang"></select></label>
+      <label><span data-i18n="theme"></span><select id="s-theme"></select></label>
+      <label class="check"><input type="checkbox" id="s-autoOpen"> <span data-i18n="autoOpen"></span></label>
+    </section>
+    <section data-pane="output">
+      <label><span data-i18n="format"></span><select id="s-format"></select></label>
+      <label><span data-i18n="quality"></span><select id="s-dpi"></select></label>
+      <label><span data-i18n="pageFormat"></span><select id="s-pageMode"></select></label>
+      <div id="manual-page" class="row">
+        <select id="s-pageFormat" aria-label="Format"></select>
+        <select id="s-orientation" data-i18n-label="orientation"></select>
+      </div>
+      <label class="check"><input type="checkbox" id="s-saveNext"> <span data-i18n="saveNext"></span></label>
+      <p class="hint" id="save-hint"></p>
+    </section>
+    <section data-pane="text">
+      <h3 data-i18n="ocrLanguages"></h3>
+      <div id="languages"></div>
+      <p class="hint" data-i18n="downloadHint"></p>
+      <p class="error" id="language-error"></p>
+      <h3 data-i18n="template"></h3>
+      <div class="row"><span id="template-name" class="grow"></span><button id="template-pick" data-i18n="choose"></button><button id="template-remove" data-i18n="remove"></button></div>
+      <p class="hint" data-i18n="templateHint"></p>
+      <h3 data-i18n="typography"></h3>
+      <div class="row">
+        <button data-preset="sans" data-i18n="presetSans"></button>
+        <button data-preset="serif" data-i18n="presetSerif"></button>
+      </div>
+      <div id="typography"></div>
+      <datalist id="fonts"><option>Arial<option>Calibri<option>Cambria<option>Courier New<option>Georgia<option>Helvetica<option>Liberation Sans<option>Liberation Serif<option>Segoe UI<option>Tahoma<option>Times New Roman<option>Verdana</datalist>
+    </section>
+    <section data-pane="ai">
+      <label class="check"><input type="checkbox" id="s-aiEnabled"> <span data-i18n="aiEnabled"></span></label>
+      <p class="hint" data-i18n="aiHint"></p>
+      <label><span data-i18n="aiMethod"></span><select id="s-aiMethod"></select></label>
+      <label id="provider-row"><span data-i18n="aiProvider"></span><select id="s-aiProvider"></select></label>
+      <label id="url-row"><span data-i18n="aiUrl"></span><input id="s-aiUrl" type="url" spellcheck="false"></label>
+      <label><span data-i18n="aiModel"></span><input id="ai-model" spellcheck="false"></label>
+      <div id="key-row">
+        <label><span data-i18n="aiKey"></span><input id="ai-key" type="password" autocomplete="off" spellcheck="false"></label>
+        <div class="row"><span id="key-state" class="grow hint"></span><button id="key-save" data-i18n="save"></button><button id="key-delete" data-i18n="remove"></button></div>
+      </div>
+      <p class="warning" id="ai-external" data-i18n="aiExternal"></p>
+    </section>
+  </div>
+</dialog>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
 </html>

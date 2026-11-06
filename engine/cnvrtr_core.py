@@ -1,49 +1,90 @@
-"""Cnvrtr-Engine: PDF oder Bild zu DOCX. Ausgabe: eine JSON-Zeile auf stdout.
+"""Cnvrtr-Engine: PDF oder Bild zu DOCX, RTF oder ODT.
 
-Aufruf: cnvrtr_core EINGABE AUSGABE.docx [--lang deu+eng]
-PDFs mit Textebene werden direkt gelesen, alles andere läuft durch Tesseract.
+Einfacher Aufruf: cnvrtr_core EINGABE AUSGABE [--lang deu+eng]
+Für die App:      cnvrtr_core --request   (erste stdin-Zeile: JSON-Auftrag)
+
+Auf stdout steht je Zeile ein JSON-Objekt: Fortschritt mit "event", zuletzt das Ergebnis mit "ok".
+Weitere stdin-Zeile „skip-ai“ überspringt die laufende KI-Korrektur.
 """
 import argparse
 import csv
+import ctypes
 import io
 import json
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import sys
+import threading
 import time
+import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
-from docx import Document
-from PIL import Image
+import truststore
+from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
 
+import ai
+import layout
+import writers
 from tables import Word, deskew, detect_tables, detect_vector_tables, erase_lines, place_words
 
 IS_WINDOWS = os.name == "nt"
 MIN_TEXT_CHARS = 20
+IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
+DOWNLOADABLE = {"por", "nld", "pol", "tur", "rus", "jpn", "chi_sim"}
+TESSDATA_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/"
 
 
-def clean_text(text: str) -> str:
-    """Macht Text XML-tauglich. PDFium liefert manche Bindestriche als U+0002."""
-    text = text.replace("\x02", "-")
-    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", text)
+class EngineError(Exception):
+    def __init__(self, message: str, code: str = ""):
+        super().__init__(message)
+        self.code = code
 
 
-def find_tesseract() -> tuple[str, dict]:
+def emit(**event) -> None:
+    print(json.dumps(event, ensure_ascii=False), flush=True)
+
+
+def user_tessdata() -> Path:
+    base = os.environ.get("CNVRTR_DATA_DIR") or str(Path.home() / ".cnvrtr")
+    return Path(base) / "tessdata"
+
+
+def bundled_tesseract() -> Path | None:
+    base = Path(sys.executable).resolve().parent.parent / "tesseract"
+    return base if (base / "tessdata").is_dir() else None
+
+
+def find_tesseract(lang: str = "") -> tuple[str, dict]:
     """Bevorzugt die mitgelieferte Kopie, sonst die Installation im PATH (Entwicklung)."""
     exe = "tesseract.exe" if IS_WINDOWS else "tesseract"
-    base = Path(sys.executable).resolve().parent.parent / "tesseract"
     env = dict(os.environ)
-    if (base / "bin" / exe).exists():
-        env["TESSDATA_PREFIX"] = str(base / "tessdata")
+    base = bundled_tesseract()
+    extra = user_tessdata()
+    codes = [code for code in lang.split("+") if code]
+    if base and (base / "bin" / exe).exists():
+        bundled = base / "tessdata"
+        if all((bundled / f"{code}.traineddata").exists() for code in codes):
+            env["TESSDATA_PREFIX"] = str(bundled)
+        else:
+            # Tesseract kennt nur einen Datenordner: fehlende Standardsprachen dorthin kopieren.
+            extra.mkdir(parents=True, exist_ok=True)
+            for code in codes:
+                source = bundled / f"{code}.traineddata"
+                if source.exists() and not (extra / source.name).exists():
+                    shutil.copy2(source, extra / source.name)
+            env["TESSDATA_PREFIX"] = str(extra)
         return str(base / "bin" / exe), env
     found = shutil.which("tesseract")
     if not found:
-        raise RuntimeError("Tesseract nicht gefunden")
+        raise EngineError("Tesseract nicht gefunden")
+    if codes and all((extra / f"{code}.traineddata").exists() for code in codes):
+        env["TESSDATA_PREFIX"] = str(extra)
     return found, env
 
 
@@ -53,17 +94,25 @@ def fix_paragraph_signs(text: str) -> str:
     return re.sub(r"(?m)^(\s*)[8$&S](\s*\d+[a-z]?\b)", r"\1§\2", text)
 
 
-def ocr_words(image: Image.Image, lang: str) -> list[list[Word]]:
-    exe, env = find_tesseract()
+def fix_line_signs(words: list[Word]) -> list[Word]:
+    fixed = fix_paragraph_signs(" ".join(w.text for w in words)).split(" ")
+    if len(fixed) == len(words):
+        for word, text in zip(words, fixed):
+            word.text = text
+    return words
+
+
+def ocr_words(image: Image.Image, lang: str, dpi: int = 300) -> list[list[Word]]:
+    exe, env = find_tesseract(lang)
     flags = subprocess.CREATE_NO_WINDOW if IS_WINDOWS else 0
     # Über stdin statt Temp-Datei: Seiteninhalte landen nicht auf der Platte,
     # und der Pfad bleibt für Leptonica unter allen Systemen unproblematisch.
     buffer = io.BytesIO()
-    image.save(buffer, "PNG", dpi=(300, 300))
+    image.save(buffer, "PNG", dpi=(dpi, dpi))
     done = subprocess.run([exe, "stdin", "stdout", "-l", lang, "--psm", "6", "-c", "tessedit_create_tsv=1"],
                           input=buffer.getvalue(), env=env, capture_output=True, creationflags=flags)
     if done.returncode != 0:
-        raise RuntimeError(done.stderr.decode("utf-8", "replace").strip() or "Tesseract-Fehler")
+        raise EngineError(done.stderr.decode("utf-8", "replace").strip() or "Tesseract-Fehler")
     table = done.stdout.decode("utf-8", "replace")
     grouped = defaultdict(list)
     w, h = image.size
@@ -77,127 +126,337 @@ def ocr_words(image: Image.Image, lang: str) -> list[list[Word]]:
     return [grouped[key] for key in sorted(grouped)]
 
 
+def _font_style(textpage, index: int, cache: dict) -> tuple[bool, bool, float]:
+    """Fett und kursiv aus Fontname, Gewicht und Flags, dazu die Größe."""
+    flags = ctypes.c_int()
+    buffer = ctypes.create_string_buffer(256)
+    raw.FPDFText_GetFontInfo(textpage, index, buffer, 256, flags)
+    weight = raw.FPDFText_GetFontWeight(textpage, index)
+    size = raw.FPDFText_GetFontSize(textpage, index)
+    key = (buffer.value, weight, flags.value)
+    if key not in cache:
+        name = buffer.value.decode("utf-8", "replace").lower()
+        cache[key] = (any(part in name for part in ("bold", "black", "heavy", "semibold", "demi"))
+                      or weight >= 600 or bool(flags.value & (1 << 18)),
+                      "italic" in name or "oblique" in name or bool(flags.value & (1 << 6)))
+    return (*cache[key], size)
+
+
+def _rules(page) -> list[tuple[float, float, float]]:
+    """Dünne waagerechte Linien als (links, rechts, y), relativ zur Seite mit Ursprung oben."""
+    width, height = page.get_size()
+    rules = []
+    for obj in page.get_objects(filter=[raw.FPDF_PAGEOBJ_PATH]):
+        left, bottom, right, top = obj.get_bounds()
+        if right - left > 5 and top - bottom < 2.5:
+            rules.append((left / width, right / width, 1 - (top + bottom) / 2 / height))
+    return rules
+
+
+def _mark_lines(line: list[Word], rules: list, page_height: float) -> None:
+    """Unter- und Durchstreichung sind im PDF Grafik, kein Textattribut."""
+    extent = max(w.x1 for w in line) - min(w.x0 for w in line)
+    sizes = sorted(w.size for w in line)
+    body = sizes[len(sizes) // 2]
+    for word in line:
+        high = word.y1 - word.y0
+        for left, right, y in rules:
+            if right - left > extent + 0.02:  # Trennlinie über die Seite, keine Hervorhebung
+                continue
+            if min(right, word.x1) - max(left, word.x0) < 0.8 * (word.x1 - word.x0):
+                continue
+            if word.y1 - 0.2 * high <= y <= word.y1 + 3.5 / page_height:
+                word.underline = True
+            elif word.y0 + 0.1 * high < y < word.y1 - 0.25 * high:
+                word.strike = True
+        if word.size and body and word.size < body * 0.8:
+            base = [w for w in line if w.size >= body * 0.8]
+            if base:
+                baseline = sum(w.y1 for w in base) / len(base)
+                word.superscript = word.y1 < baseline - 0.1 * high
+                word.subscript = word.y1 > baseline + 0.1 * high
+
+
 def text_layer_words(page) -> list[list[Word]]:
-    """Wörter mit Position aus der Textebene, in der Reihenfolge des PDFs."""
+    """Wörter mit Position und Formatierung aus der Textebene, in der Reihenfolge des PDFs."""
     textpage = page.get_textpage()
     width, height = page.get_size()
     lines: list[list[Word]] = []
     line: list[Word] = []
     chars: list[str] = []
     box = None
+    votes = [0, 0, 0]
+    sizes: list[float] = []
+    cache: dict = {}
 
     def flush_word():
-        nonlocal chars, box
+        nonlocal chars, box, votes, sizes
         if chars and box:
-            line.append(Word("".join(chars), box[0] / width, 1 - box[3] / height, box[1] / width, 1 - box[2] / height))
-        chars, box = [], None
+            line.append(Word("".join(chars), box[0] / width, 1 - box[3] / height, box[1] / width, 1 - box[2] / height,
+                             bold=votes[0] * 2 > votes[2], italic=votes[1] * 2 > votes[2],
+                             size=sorted(sizes)[len(sizes) // 2]))
+        chars, box, votes, sizes = [], None, [0, 0, 0], []
+
+    def flush_line():
+        nonlocal line
+        flush_word()
+        if line:
+            lines.append(line)
+            line = []
 
     for i in range(textpage.count_chars()):
         ch = chr(raw.FPDFText_GetUnicode(textpage.raw, i))
         if ch in "\r\n":
-            flush_word()
-            if line:
-                lines.append(line)
-                line = []
+            flush_line()
         elif ch.isspace():
             flush_word()
         else:
             left, bottom, right, top = textpage.get_charbox(i)
-            if box is not None:
-                if top < box[2]:
-                    # Trennstrich am Zeilenende ohne Umbruchzeichen: neue Zeile.
-                    flush_word()
-                    if line:
-                        lines.append(line)
-                        line = []
+            if box is not None and top < box[2]:
+                # Trennstrich am Zeilenende ohne Umbruchzeichen: neue Zeile.
+                flush_line()
             box = (left, right, bottom, top) if box is None else (
                 min(box[0], left), max(box[1], right), min(box[2], bottom), max(box[3], top))
             chars.append("-" if ch == "\x02" else ch)
-    flush_word()
-    if line:
-        lines.append(line)
+            bold, italic, size = _font_style(textpage.raw, i, cache)
+            votes = [votes[0] + bold, votes[1] + italic, votes[2] + 1]
+            sizes.append(size)
+    flush_line()
+    rules = _rules(page)
+    for words in lines:
+        _mark_lines(words, rules, height)
     return lines
 
 
-def scan_items(image: Image.Image, lang: str) -> list:
+def scan_items(image: Image.Image, lang: str, dpi: int = 300) -> list:
     """Absätze und Tabellen einer Seite ohne Textebene."""
     image = deskew(image)
     tables = detect_tables(image)
-    items = place_words(ocr_words(erase_lines(image, tables), lang), tables)
-    return [fix_paragraph_signs(i) if isinstance(i, str) else (i[0], {k: fix_paragraph_signs(v) for k, v in i[1].items()})
-            for i in items]
+    placed = place_words(ocr_words(erase_lines(image, tables), lang, dpi), tables)
+    fixed = [fix_line_signs(i) if isinstance(i, list) else (i[0], {k: fix_paragraph_signs(v) for k, v in i[1].items()})
+             for i in placed]
+    return layout.page_items(fixed)
 
 
-def add_table(doc: Document, table, texts: dict) -> None:
-    grid = doc.add_table(rows=table.rows, cols=table.cols)
-    grid.style = "Table Grid"
-    grid.autofit = False
-    section = doc.sections[-1]
-    usable = section.page_width - section.left_margin - section.right_margin
-    span = table.xs[-1] - table.xs[0]
-    merged = set()
-    for column in range(table.cols):
-        share = (table.xs[column + 1] - table.xs[column]) / span
-        grid.columns[column].width = int(usable * share)
-        for cell in grid.columns[column].cells:
-            cell.width = int(usable * share)
-    for r0, c0, r1, c1 in set(table.spans.values()):
-        if (r1, c1) != (r0, c0) and (r0, c0) not in merged:
-            grid.cell(r0, c0).merge(grid.cell(r1, c1))
-            merged.add((r0, c0))
-    for (row, column), text in texts.items():
-        grid.cell(row, column).text = clean_text(text)
-    doc.add_paragraph()
+def detect_format(width_pt: float, height_pt: float) -> tuple[str, str]:
+    """Passt die Quellseite an das nächste Standardformat an."""
+    short, long = sorted((width_pt, height_pt))
+    best = min(writers.PAGE_DXA, key=lambda k: abs(writers.PAGE_DXA[k][0] / 20 - short) + abs(writers.PAGE_DXA[k][1] / 20 - long))
+    return best, "landscape" if width_pt > height_pt else "portrait"
 
 
-def convert(src: Path, dst: Path, lang: str) -> dict:
-    if not src.is_file():
-        raise FileNotFoundError(f"Datei nicht gefunden: {src}")
-    started = time.perf_counter()
-    doc = Document()
-    pages = lines_total = ocr_pages = table_count = 0
-    def results():
-        if src.suffix.lower() != ".pdf":
-            yield scan_items(Image.open(src).convert("RGB"), lang), True
-            return
-        for page in pdfium.PdfDocument(src):
+def extract(src: Path, lang: str, dpi: int, progress=lambda *a: None) -> tuple[list[layout.Page], tuple[str, str]]:
+    suffix = src.suffix.lower()
+    pages: list[layout.Page] = []
+    if suffix == ".pdf":
+        document = pdfium.PdfDocument(src)
+        total = len(document)
+        detected = None
+        for number, page in enumerate(document, 1):
+            if detected is None:
+                detected = detect_format(*page.get_size())
             has_text = len(page.get_textpage().get_text_bounded().strip()) >= MIN_TEXT_CHARS
             # Gedrehte Seiten: Textkoordinaten passen nicht zur Seite, deshalb über OCR.
             if has_text and page.get_rotation() == 0:
-                yield place_words(text_layer_words(page), detect_vector_tables(page)), False
+                progress("text", number, total)
+                raw_items = place_words(text_layer_words(page), detect_vector_tables(page))
+                pages.append(layout.Page(number, layout.page_items(raw_items, keep_order=True), False))
             else:
-                yield scan_items(page.render(scale=300 / 72).to_pil().convert("RGB"), lang), True
+                progress("ocr", number, total)
+                image = page.render(scale=dpi / 72).to_pil().convert("RGB")
+                pages.append(layout.Page(number, scan_items(image, lang, dpi), True))
+    elif suffix in IMAGE_TYPES:
+        try:
+            with Image.open(src) as image:
+                frames = [ImageOps.exif_transpose(f).convert("RGB") for f in ImageSequence.Iterator(image)]
+        except UnidentifiedImageError:
+            raise EngineError(f"Bild nicht lesbar: {src.name}", "unsupported") from None
+        detected = detect_format(frames[0].width / 150 * 72, frames[0].height / 150 * 72)
+        for number, frame in enumerate(frames, 1):
+            progress("ocr", number, len(frames))
+            pages.append(layout.Page(number, scan_items(frame, lang), True))
+    else:
+        raise EngineError(f"Dateityp nicht unterstützt: {src.name}", "unsupported")
+    layout.reconcile_section_markers(pages)
+    layout.strip_running_headers(pages)
+    layout.merge_across_pages(pages)
+    return pages, detected
 
-    for items, used_ocr in results():
-        if pages:
-            doc.add_page_break()
-        for item in items:
-            if isinstance(item, str):
-                doc.add_paragraph(clean_text(item))
-                lines_total += 1
-            else:
-                add_table(doc, *item)
-                table_count += 1
-        pages += 1
-        ocr_pages += used_ocr
-    doc.save(dst)
-    return {"ok": True, "pages": pages, "ocrPages": ocr_pages, "lines": lines_total, "tables": table_count,
-            "output": str(dst), "secs": round(time.perf_counter() - started, 2)}
+
+def unique_path(path: Path) -> Path:
+    """Vorhandene Dateien, etwa schon bearbeitete Dokumente, werden nie still überschrieben."""
+    if not path.exists():
+        return path
+    number = 2
+    while (candidate := path.with_name(f"{path.stem} {number}{path.suffix}")).exists():
+        number += 1
+    return candidate
+
+
+def _resolve_size(request: dict, detected: tuple[str, str]) -> tuple[int, int]:
+    if request.get("pageMode") == "manual":
+        return writers.page_dxa(request.get("pageFormat", "a4"), request.get("orientation", "portrait"))
+    return writers.page_dxa(*detected)
+
+
+def convert_request(request: dict, skip_ai: threading.Event | None = None, notify=lambda **e: None) -> dict:
+    started = time.perf_counter()
+    skip_ai = skip_ai or threading.Event()
+    inputs = [Path(p) for p in request["inputs"]]
+    fmt = request.get("format", "docx")
+    if fmt not in ("docx", "rtf", "odt"):
+        raise EngineError(f"Ausgabeformat nicht unterstützt: {fmt}")
+    lang = request.get("lang") or "deu+eng"
+    dpi = int(request.get("dpi") or 300)
+    merged = request.get("mode") == "merged"
+    output = Path(request["output"]) if request.get("output") else None
+    folder = Path(request["outputDir"]) if request.get("outputDir") else None
+    if len(inputs) > 1 and output and not merged:
+        raise EngineError("Mehrere Dateien einzeln brauchen einen Ausgabeordner")
+    template = request.get("template") if fmt == "docx" else None
+    ai_config = request.get("ai") if request.get("ai", {}).get("enabled") else None
+    warnings: list[str] = []
+    outputs: list[str] = []
+    stats = {"pages": 0, "ocrPages": 0, "lines": 0, "tables": 0}
+    collected: list[layout.Page] = []
+    first_format = None
+
+    def process(src: Path, index: int) -> tuple[list[layout.Page], tuple[str, str]]:
+        if not src.is_file():
+            raise EngineError(f"Datei nicht gefunden: {src}")
+
+        def progress(stage, page, total):
+            notify(event="progress", stage=stage, page=page, total=total, file=src.name,
+                   fileIndex=index + 1, fileCount=len(inputs))
+
+        pages, detected = extract(src, lang, dpi, progress)
+        if ai_config and not skip_ai.is_set():
+            warnings.extend(ai.refine(pages, ai_config, skip_ai,
+                                      lambda: notify(event="progress", stage="ai", page=1, total=1, file=src.name,
+                                                     fileIndex=index + 1, fileCount=len(inputs))))
+        for page in pages:
+            stats["pages"] += 1
+            stats["ocrPages"] += page.used_ocr
+            for item in page.items:
+                stats["tables" if isinstance(item, layout.TableItem) else "lines"] += 1
+        return pages, detected
+
+    def finish(pages: list[layout.Page], dst: Path, detected: tuple[str, str]) -> None:
+        if not any(page.items for page in pages):
+            raise EngineError("Kein Text erkannt", "no_content")
+        notify(event="progress", stage="build", page=1, total=1, file=dst.name, fileIndex=1, fileCount=1)
+        warnings.extend(writers.write(pages, dst, fmt, _resolve_size(request, detected), request.get("typography"), template))
+        outputs.append(str(dst))
+
+    for index, src in enumerate(inputs):
+        pages, detected = process(src, index)
+        if merged:
+            first_format = first_format or detected
+            for page in pages:
+                page.source = src.name
+            collected += pages
+        else:
+            dst = output or unique_path((folder or src.parent) / f"{src.stem}.{fmt}")
+            finish(pages, dst, detected)
+    if merged:
+        dst = output or unique_path((folder or inputs[0].parent) / f"{inputs[0].stem}-zusammengefuehrt.{fmt}")
+        finish(collected, dst, first_format)
+    return {"ok": True, "outputs": outputs, "output": outputs[0], "warnings": warnings, **stats,
+            "secs": round(time.perf_counter() - started, 2)}
+
+
+def convert(src: Path, dst: Path, lang: str, **options) -> dict:
+    return convert_request({"inputs": [str(src)], "output": str(dst), "lang": lang,
+                            "format": dst.suffix.lstrip(".").lower() or "docx", **options})
+
+
+def merge_pdfs(request: dict) -> dict:
+    target = pdfium.PdfDocument.new()
+    pages = 0
+    for path in request["inputs"]:
+        if Path(path).suffix.lower() != ".pdf":
+            raise EngineError("Zusammenführen geht nur mit PDFs", "merge_only_pdf")
+        source = pdfium.PdfDocument(path)
+        target.import_pages(source, index=pages)
+        pages += len(source)
+    output = Path(request["output"])
+    part = output.with_name(output.name + ".part")
+    try:
+        target.save(part)
+        part.replace(output)
+    finally:
+        part.unlink(missing_ok=True)
+    return {"ok": True, "output": str(output), "outputs": [str(output)], "pages": pages, "warnings": []}
+
+
+def download_language(request: dict) -> dict:
+    code = request.get("code")
+    if code not in DOWNLOADABLE:
+        raise EngineError(f"Unbekannte Sprache: {code}")
+    target = user_tessdata() / f"{code}.traineddata"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_suffix(".part")
+    context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    try:
+        with urllib.request.urlopen(TESSDATA_URL + target.name, timeout=300, context=context) as response, part.open("wb") as handle:
+            shutil.copyfileobj(response, handle)
+        if part.stat().st_size < 100_000:
+            raise EngineError("Download unvollständig")
+        part.replace(target)
+    finally:
+        part.unlink(missing_ok=True)
+    return {"ok": True, "code": code}
+
+
+def languages() -> dict:
+    return {"ok": True, "installed": sorted(p.stem for p in user_tessdata().glob("*.traineddata"))} if user_tessdata().is_dir() else {"ok": True, "installed": []}
+
+
+def handle_request() -> dict:
+    request = json.loads(sys.stdin.readline())
+    action = request.get("action", "convert")
+    if action == "merge":
+        return merge_pdfs(request)
+    if action == "download_language":
+        return download_language(request)
+    if action == "languages":
+        return languages()
+    if action != "convert":
+        raise EngineError(f"Unbekannte Aktion: {action}")
+    skip = threading.Event()
+
+    def watch():
+        for line in sys.stdin:
+            if line.strip() == "skip-ai":
+                skip.set()
+
+    threading.Thread(target=watch, daemon=True).start()
+    return convert_request(request, skip, emit)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("input", type=Path)
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--lang", default="deu+eng")
-    args = parser.parse_args()
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdin.reconfigure(encoding="utf-8") if hasattr(sys.stdin, "reconfigure") else None
     try:
-        print(json.dumps(convert(args.input, args.output, args.lang), ensure_ascii=False))
+        if "--request" in sys.argv[1:]:
+            result = handle_request()
+        else:
+            parser = argparse.ArgumentParser()
+            parser.add_argument("input", type=Path)
+            parser.add_argument("output", type=Path)
+            parser.add_argument("--lang", default="deu+eng")
+            args = parser.parse_args()
+            result = convert(args.input, args.output, args.lang)
+        print(json.dumps(result, ensure_ascii=False))
         return 0
     except Exception as exc:
-        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": str(exc), "code": getattr(exc, "code", "")}, ensure_ascii=False))
         return 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    sys.stdout.flush()
+    # Hart beenden: Der Thread, der auf stdin wartet, stört sonst das Herunterfahren von Python.
+    os._exit(code)

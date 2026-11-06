@@ -19,6 +19,13 @@ class Word:
     y0: float
     x1: float
     y1: float
+    bold: bool = False
+    italic: bool = False
+    underline: bool = False
+    strike: bool = False
+    superscript: bool = False
+    subscript: bool = False
+    size: float = 0.0
 
 
 @dataclass
@@ -283,7 +290,7 @@ def deskew(image: Image.Image, limit: float = 4.0, step: float = 0.1) -> Image.I
 def place_words(lines: list[list[Word]], tables: list[Table]) -> list:
     """Verteilt Wörter auf Tabellen und Absätze, in der Reihenfolge des ersten Auftretens.
 
-    Ergebnis: Liste aus str (Absatz) und (Table, Zellen-Texte).
+    Ergebnis: Liste aus list[Word] (Zeile) und (Table, Zellen-Texte).
     """
     cells: list[dict] = [{} for _ in tables]
     items: list = []
@@ -297,7 +304,7 @@ def place_words(lines: list[list[Word]], tables: list[Table]) -> list:
                     cells[index].setdefault(table.cell_at(cx, cy), []).append(word)
                     if not placed[index]:
                         if rest:
-                            items.append(" ".join(w.text for w in rest))
+                            items.append(rest)
                             rest = []
                         placed[index] = True
                         items.append(index)
@@ -305,7 +312,7 @@ def place_words(lines: list[list[Word]], tables: list[Table]) -> list:
             else:
                 rest.append(word)
         if rest:
-            items.append(" ".join(w.text for w in rest))
+            items.append(rest)
     # Tabellen ohne erkannten Text entfallen.
     return [(tables[i], {k: _cell_text(v) for k, v in cells[i].items()}) if isinstance(i, int) else i for i in items]
 
