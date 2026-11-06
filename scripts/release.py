@@ -41,9 +41,11 @@ def main() -> None:
     parser.add_argument("--publish", action="store_true", help="wirklich hochladen")
     args = parser.parse_args()
 
-    files = sorted(f for f in (ROOT / "dist").glob("*") if f.is_file())
+    # Nur Installer der Version dieses Tags, auch wenn dist/ ältere enthält.
+    wanted = args.tag.removeprefix("v")
+    files = sorted(f for f in (ROOT / "dist").glob("*") if f.is_file() and f"_{wanted}" in f.name)
     if not files:
-        sys.exit("dist/ ist leer. Bitte zuerst scripts/build.py ausführen.")
+        sys.exit(f"Keine Installer für {wanted} in dist/. Bitte zuerst scripts/build.py ausführen.")
     print(f"Release {args.tag} in {args.server}/{args.repo}:")
     for file in files:
         print(f"  {file.name}  ({file.stat().st_size / 1e6:.0f} MB)")

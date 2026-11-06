@@ -17,8 +17,11 @@ from collections import defaultdict
 from pathlib import Path
 
 import pypdfium2 as pdfium
+import pypdfium2.raw as raw
 from docx import Document
 from PIL import Image
+
+from tables import Word, deskew, detect_tables, detect_vector_tables, erase_lines, place_words
 
 IS_WINDOWS = os.name == "nt"
 MIN_TEXT_CHARS = 20
@@ -50,7 +53,7 @@ def fix_paragraph_signs(text: str) -> str:
     return re.sub(r"(?m)^(\s*)[8$&S](\s*\d+[a-z]?\b)", r"\1§\2", text)
 
 
-def ocr_lines(image: Image.Image, lang: str) -> list[str]:
+def ocr_words(image: Image.Image, lang: str) -> list[list[Word]]:
     exe, env = find_tesseract()
     flags = subprocess.CREATE_NO_WINDOW if IS_WINDOWS else 0
     # Über stdin statt Temp-Datei: Seiteninhalte landen nicht auf der Platte,
@@ -63,41 +66,123 @@ def ocr_lines(image: Image.Image, lang: str) -> list[str]:
         raise RuntimeError(done.stderr.decode("utf-8", "replace").strip() or "Tesseract-Fehler")
     table = done.stdout.decode("utf-8", "replace")
     grouped = defaultdict(list)
+    w, h = image.size
     for row in csv.DictReader(table.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE):
-        if row["level"] == "5" and row["text"].strip():
-            grouped[(int(row["block_num"]), int(row["par_num"]), int(row["line_num"]))].append(row["text"])
-    return [fix_paragraph_signs(" ".join(grouped[key])) for key in sorted(grouped)]
+        text = row["text"].strip()
+        if row["level"] != "5" or not text or re.fullmatch(r"[|_\u2014\u2013]+", text):
+            continue
+        x, y, bw, bh = (int(row[k]) for k in ("left", "top", "width", "height"))
+        grouped[(int(row["block_num"]), int(row["par_num"]), int(row["line_num"]))].append(
+            Word(text, x / w, y / h, (x + bw) / w, (y + bh) / h))
+    return [grouped[key] for key in sorted(grouped)]
 
 
-def pdf_page_lines(page, lang: str) -> tuple[list[str], bool]:
+def text_layer_words(page) -> list[list[Word]]:
+    """Wörter mit Position aus der Textebene, in der Reihenfolge des PDFs."""
     textpage = page.get_textpage()
-    text = textpage.get_text_bounded()
-    if len(text.strip()) >= MIN_TEXT_CHARS:
-        return [line.strip() for line in text.splitlines() if line.strip()], False
-    return ocr_lines(page.render(scale=300 / 72).to_pil().convert("RGB"), lang), True
+    width, height = page.get_size()
+    lines: list[list[Word]] = []
+    line: list[Word] = []
+    chars: list[str] = []
+    box = None
+
+    def flush_word():
+        nonlocal chars, box
+        if chars and box:
+            line.append(Word("".join(chars), box[0] / width, 1 - box[3] / height, box[1] / width, 1 - box[2] / height))
+        chars, box = [], None
+
+    for i in range(textpage.count_chars()):
+        ch = chr(raw.FPDFText_GetUnicode(textpage.raw, i))
+        if ch in "\r\n":
+            flush_word()
+            if line:
+                lines.append(line)
+                line = []
+        elif ch.isspace():
+            flush_word()
+        else:
+            left, bottom, right, top = textpage.get_charbox(i)
+            if box is not None:
+                if top < box[2]:
+                    # Trennstrich am Zeilenende ohne Umbruchzeichen: neue Zeile.
+                    flush_word()
+                    if line:
+                        lines.append(line)
+                        line = []
+            box = (left, right, bottom, top) if box is None else (
+                min(box[0], left), max(box[1], right), min(box[2], bottom), max(box[3], top))
+            chars.append("-" if ch == "\x02" else ch)
+    flush_word()
+    if line:
+        lines.append(line)
+    return lines
+
+
+def scan_items(image: Image.Image, lang: str) -> list:
+    """Absätze und Tabellen einer Seite ohne Textebene."""
+    image = deskew(image)
+    tables = detect_tables(image)
+    items = place_words(ocr_words(erase_lines(image, tables), lang), tables)
+    return [fix_paragraph_signs(i) if isinstance(i, str) else (i[0], {k: fix_paragraph_signs(v) for k, v in i[1].items()})
+            for i in items]
+
+
+def add_table(doc: Document, table, texts: dict) -> None:
+    grid = doc.add_table(rows=table.rows, cols=table.cols)
+    grid.style = "Table Grid"
+    grid.autofit = False
+    section = doc.sections[-1]
+    usable = section.page_width - section.left_margin - section.right_margin
+    span = table.xs[-1] - table.xs[0]
+    merged = set()
+    for column in range(table.cols):
+        share = (table.xs[column + 1] - table.xs[column]) / span
+        grid.columns[column].width = int(usable * share)
+        for cell in grid.columns[column].cells:
+            cell.width = int(usable * share)
+    for r0, c0, r1, c1 in set(table.spans.values()):
+        if (r1, c1) != (r0, c0) and (r0, c0) not in merged:
+            grid.cell(r0, c0).merge(grid.cell(r1, c1))
+            merged.add((r0, c0))
+    for (row, column), text in texts.items():
+        grid.cell(row, column).text = clean_text(text)
+    doc.add_paragraph()
 
 
 def convert(src: Path, dst: Path, lang: str) -> dict:
     if not src.is_file():
         raise FileNotFoundError(f"Datei nicht gefunden: {src}")
     started = time.perf_counter()
-    doc, pages, lines, ocr_pages = Document(), 0, 0, 0
-    if src.suffix.lower() == ".pdf":
-        pdf = pdfium.PdfDocument(src)
-        results = (pdf_page_lines(page, lang) for page in pdf)
-    else:
-        results = iter([(ocr_lines(Image.open(src).convert("RGB"), lang), True)])
-    for page_lines, used_ocr in results:
+    doc = Document()
+    pages = lines_total = ocr_pages = table_count = 0
+    def results():
+        if src.suffix.lower() != ".pdf":
+            yield scan_items(Image.open(src).convert("RGB"), lang), True
+            return
+        for page in pdfium.PdfDocument(src):
+            has_text = len(page.get_textpage().get_text_bounded().strip()) >= MIN_TEXT_CHARS
+            # Gedrehte Seiten: Textkoordinaten passen nicht zur Seite, deshalb über OCR.
+            if has_text and page.get_rotation() == 0:
+                yield place_words(text_layer_words(page), detect_vector_tables(page)), False
+            else:
+                yield scan_items(page.render(scale=300 / 72).to_pil().convert("RGB"), lang), True
+
+    for items, used_ocr in results():
         if pages:
             doc.add_page_break()
-        for line in page_lines:
-            doc.add_paragraph(clean_text(line))
+        for item in items:
+            if isinstance(item, str):
+                doc.add_paragraph(clean_text(item))
+                lines_total += 1
+            else:
+                add_table(doc, *item)
+                table_count += 1
         pages += 1
-        lines += len(page_lines)
         ocr_pages += used_ocr
     doc.save(dst)
-    return {"ok": True, "pages": pages, "ocrPages": ocr_pages, "lines": lines, "output": str(dst),
-            "secs": round(time.perf_counter() - started, 2)}
+    return {"ok": True, "pages": pages, "ocrPages": ocr_pages, "lines": lines_total, "tables": table_count,
+            "output": str(dst), "secs": round(time.perf_counter() - started, 2)}
 
 
 def main() -> int:
