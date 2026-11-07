@@ -1,10 +1,9 @@
-"""Layout, Formatierung, Ausgabeformate, Stapel, Vorlage, KI-Logik. Aufruf: uv run --group bench python tests/test_features.py"""
+"""Layout, Formatierung, Ausgabeformate, Stapel, Vorlage Aufruf: uv run --group bench python tests/test_features.py"""
 import io
 import json
 import subprocess
 import sys
 import tempfile
-import threading
 from pathlib import Path
 
 import docx
@@ -16,9 +15,7 @@ from reportlab.pdfgen import canvas
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "engine"))
-import ai
 import cnvrtr_core as core
-from layout import Block, Run
 
 FAILED = []
 
@@ -147,25 +144,6 @@ def main() -> int:
             check("Leeres Bild meldet Fehler", False)
         except core.EngineError as exc:
             check("Leeres Bild meldet Fehler", exc.code == "no_content" and not (tmp / "foto.docx").exists(), exc)
-
-    check("Tippfehler erlaubt", ai.is_typo_fix("Gesellschaft mit besehränkter Haftung", "Gesellschaft mit beschränkter Haftung"))
-    check("Umformulierung abgelehnt", not ai.is_typo_fix("Der Vertrag endet am 31.12.", "Alles wurde ganz anders vereinbart."))
-    check("Antwort im Code-Zaun", ai.parse_response('Hier:\n```json\n[{"index":0}]\n```') == [{"index": 0}])
-    block = Block([Run("Gesellschaf1"), Run("mit", bold=True)])
-    rejected = Block([Run("Originaltext bleibt erhalten")])
-    ai.apply_response([block, rejected], [{"index": 0, "text": "Gesellschaft mit", "headingLevel": 3},
-                                          {"index": 1, "text": "Völlig erfundener langer neuer Inhalt hier"},
-                                          {"index": 9, "text": "x"}, {"index": "0"}])
-    check("KI-Antwort angewendet", block.text == "Gesellschaft mit" and block.heading_level == 3 and rejected.text == "Originaltext bleibt erhalten")
-
-    sent = {}
-    original = ai._post
-    ai._post = lambda url, headers, body: sent.update(url=url, headers=headers) or {"choices": [{"message": {"content": "[]"}}]}
-    warnings = ai.refine([core.layout.Page(1, [block])], {"method": "ollama", "model": "m", "baseUrl": "http://x:1"}, threading.Event())
-    check("Ollama-Adresse", sent["url"] == "http://x:1/v1/chat/completions" and not warnings, sent)
-    warnings = ai.refine([core.layout.Page(1, [block])], {"method": "direct", "provider": "openAI", "model": "m"}, threading.Event())
-    check("Fehlender Schlüssel nur Warnung", len(warnings) == 1 and "Schlüssel" in warnings[0], warnings)
-    ai._post = original
 
     print(f"\n{len(FAILED)} Fehler" if FAILED else "\nAlles bestanden")
     return 1 if FAILED else 0

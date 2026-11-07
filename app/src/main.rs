@@ -2,21 +2,28 @@
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::{ipc::Request, AppHandle, Emitter, Manager, State};
+use base64::Engine as _;
+use tauri::{ipc::Request, AppHandle, Emitter, Manager, RunEvent, State};
 use tauri_plugin_opener::OpenerExt;
 
-const KEY_SERVICE: &str = "com.adminwerk.cnvrtr.universal";
-const KEY_ACCOUNTS: [&str; 5] = ["anthropic", "openAI", "grok", "gemini", "openRouter"];
+/// Derselbe Schlüssel wie in der Mac-App: Ein Unterstützer-Code gilt für beide.
+const SUPPORTER_KEY: &str = "tgIvuiUxBav0JM+Vxt2qADI5+gpo9qSRhFxRu/QZyBo=";
+/// Feste Ziele: Die Oberfläche wählt nur per Name, sie kann keine beliebige Adresse öffnen.
+const LINKS: [(&str, &str); 4] = [
+    ("donate", "https://adminwerk.com/programme/convrtr/#unterstuetzen"),
+    ("website", "https://adminwerk.com/programme/convrtr/"),
+    ("source", "https://github.com/admnwrk/cnvrtr-universal"),
+    ("email", "mailto:post@adminwerk.com"),
+];
 const DOCUMENT_TYPES: [&str; 4] = ["docx", "rtf", "odt", "pdf"];
 
 /// Der laufende Auftrag, damit die Oberfläche ihn abbrechen kann.
 #[derive(Default)]
 struct Job {
     child: Arc<Mutex<Option<Child>>>,
-    stdin: Mutex<Option<ChildStdin>>,
     cancelled: AtomicBool,
 }
 
@@ -27,17 +34,13 @@ fn engine_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().resource_dir().map_err(|e| e.to_string())?.join("payload").join("cnvrtr_core").join(exe))
 }
 
-/// Startet die Engine. Der Auftrag geht über stdin, der API-Schlüssel über die Umgebung:
-/// Beides taucht so nicht in der Prozessliste auf.
-fn run_engine(app: &AppHandle, job: Option<&Job>, request: &Value, api_key: Option<String>) -> Result<Value, String> {
+/// Startet die Engine. Der Auftrag geht über stdin und taucht so nicht in der Prozessliste auf.
+fn run_engine(app: &AppHandle, job: Option<&Job>, request: &Value) -> Result<Value, String> {
     let path = engine_path(app)?;
     let mut command = Command::new(&path);
     command.arg("--request").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Ok(dir) = app.path().app_data_dir() {
         command.env("CNVRTR_DATA_DIR", dir);
-    }
-    if let Some(key) = api_key {
-        command.env("CNVRTR_AI_KEY", key);
     }
     #[cfg(windows)]
     {
@@ -56,9 +59,9 @@ fn run_engine(app: &AppHandle, job: Option<&Job>, request: &Value, api_key: Opti
         text
     });
 
+    drop(stdin);
     let shared = job.map(|job| {
         job.cancelled.store(false, Ordering::SeqCst);
-        *job.stdin.lock().unwrap() = Some(stdin);
         job.child.clone()
     });
     let local = Arc::new(Mutex::new(None));
@@ -81,7 +84,6 @@ fn run_engine(app: &AppHandle, job: Option<&Job>, request: &Value, api_key: Opti
         let _ = child.wait();
     }
     if let Some(job) = job {
-        *job.stdin.lock().unwrap() = None;
         if job.cancelled.load(Ordering::SeqCst) {
             return Err("cancelled".into());
         }
@@ -94,25 +96,39 @@ fn run_engine(app: &AppHandle, job: Option<&Job>, request: &Value, api_key: Opti
     }
 }
 
-fn key_entry(account: &str) -> Result<keyring::Entry, String> {
-    if !KEY_ACCOUNTS.contains(&account) {
-        return Err("Unbekannter Anbieter".into());
-    }
-    keyring::Entry::new(KEY_SERVICE, account).map_err(|e| e.to_string())
+/// Prüft einen Code „CNV1.<Nutzlast>.<Signatur>“ und liefert den Namen des Unterstützers.
+fn verify_supporter(code: &str) -> Option<String> {
+    let key: [u8; 32] = base64::engine::general_purpose::STANDARD.decode(SUPPORTER_KEY).ok()?.try_into().ok()?;
+    verify_with(&key, code)
 }
 
-fn key_for(request: &Value) -> Option<String> {
-    let ai = request.get("ai")?;
-    if ai["enabled"].as_bool() != Some(true) {
+fn verify_with(key: &[u8; 32], code: &str) -> Option<String> {
+    use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+    let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let mut parts = code.trim().split('.');
+    let (Some("CNV1"), Some(payload), Some(sig), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
         return None;
-    }
-    let account = match ai["method"].as_str()? {
-        "openRouter" => "openRouter",
-        "direct" => ai["provider"].as_str()?,
-        _ => return None,
     };
-    key_entry(account).ok()?.get_password().ok()
+    // Wie in der Mac-App: Standard- und URL-Alphabet, mit oder ohne Auffüllung
+    let decode = |part: &str| b64.decode(part.trim_end_matches('=').replace('+', "-").replace('/', "_")).ok();
+    let payload = decode(payload)?;
+    let sig = Signature::from_slice(&decode(sig)?).ok()?;
+    VerifyingKey::from_bytes(key).ok()?.verify(&payload, &sig).ok()?;
+    let text = String::from_utf8(payload).ok()?;
+    Some(text.split('|').next().unwrap_or(&text).to_string())
 }
+
+fn supporter_file(app: &AppHandle) -> Option<PathBuf> {
+    Some(app.path().app_data_dir().ok()?.join("supporter-code"))
+}
+
+fn stored_supporter(app: &AppHandle) -> Option<String> {
+    verify_supporter(&std::fs::read_to_string(supporter_file(app)?).ok()?)
+}
+
+/// Erlaubt das Beenden ohne erneuten Hinweis.
+#[derive(Default)]
+struct QuitGate(AtomicBool);
 
 fn temp_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("tmp");
@@ -131,9 +147,8 @@ fn new_temp(app: &AppHandle, extension: &str) -> Result<PathBuf, String> {
 #[tauri::command]
 async fn engine(app: AppHandle, request: Value) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let key = key_for(&request);
         let job = app.state::<Job>();
-        run_engine(&app, Some(job.inner()), &request, key)
+        run_engine(&app, Some(job.inner()), &request)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -142,7 +157,7 @@ async fn engine(app: AppHandle, request: Value) -> Result<Value, String> {
 /// Sprachpakete: unabhängig vom laufenden Umwandlungsauftrag.
 #[tauri::command]
 async fn engine_side(app: AppHandle, request: Value) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || run_engine(&app, None, &request, None))
+    tauri::async_runtime::spawn_blocking(move || run_engine(&app, None, &request))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -156,34 +171,29 @@ fn cancel(job: State<Job>) {
 }
 
 #[tauri::command]
-fn skip_ai(job: State<Job>) -> Result<(), String> {
-    if let Some(stdin) = job.stdin.lock().unwrap().as_mut() {
-        writeln!(stdin, "skip-ai").map_err(|e| e.to_string())?;
-        stdin.flush().map_err(|e| e.to_string())?;
-    }
-    Ok(())
+fn supporter(app: AppHandle) -> Option<String> {
+    stored_supporter(&app)
 }
 
 #[tauri::command]
-fn set_api_key(account: String, key: String) -> Result<(), String> {
-    key_entry(&account)?.set_password(&key).map_err(|e| e.to_string())
+fn activate_supporter(app: AppHandle, code: String) -> Result<String, String> {
+    let name = verify_supporter(&code).ok_or("invalid")?;
+    let path = supporter_file(&app).ok_or("Kein Datenordner")?;
+    std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    std::fs::write(path, code.trim()).map_err(|e| e.to_string())?;
+    Ok(name)
 }
 
 #[tauri::command]
-fn has_api_key(account: String) -> Result<bool, String> {
-    match key_entry(&account)?.get_password() {
-        Ok(_) => Ok(true),
-        Err(keyring::Error::NoEntry) => Ok(false),
-        Err(e) => Err(e.to_string()),
-    }
+fn open_link(app: AppHandle, name: String) -> Result<(), String> {
+    let (_, url) = LINKS.iter().find(|(key, _)| *key == name).ok_or("Unbekannter Link")?;
+    app.opener().open_url(*url, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn delete_api_key(account: String) -> Result<(), String> {
-    match key_entry(&account)?.delete_credential() {
-        Ok(_) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(e.to_string()),
-    }
+fn quit_app(app: AppHandle) {
+    app.state::<QuitGate>().0.store(true, Ordering::SeqCst);
+    app.exit(0);
 }
 
 #[tauri::command]
@@ -235,8 +245,9 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Job::default())
+        .manage(QuitGate::default())
         .invoke_handler(tauri::generate_handler![
-            engine, engine_side, cancel, skip_ai, set_api_key, has_api_key, delete_api_key,
+            engine, engine_side, cancel, supporter, activate_supporter, open_link, quit_app,
             temp_path, write_temp_png, remove_temp, open_document, reveal_document
         ])
         .setup(|app| {
@@ -250,13 +261,63 @@ fn main() {
                 std::thread::spawn(move || {
                     let (input, output) = spec.split_once('|').expect("eingabe|ausgabe");
                     let request = json!({"inputs": [input], "output": output, "format": output.rsplit('.').next()});
-                    let result = run_engine(&handle, None, &request, None);
+                    let result = run_engine(&handle, None, &request);
                     println!("{result:?}");
                     handle.exit(if result.is_ok() { 0 } else { 1 });
                 });
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("App-Start fehlgeschlagen");
+        .on_window_event(|window, event| {
+            // Fenster schließen beendet die App: vorher der Spendenhinweis, außer für Unterstützer.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let app = window.app_handle();
+                if !app.state::<QuitGate>().0.load(Ordering::SeqCst) && stored_supporter(app).is_none() {
+                    api.prevent_close();
+                    let _ = window.emit("quit-requested", ());
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("App-Start fehlgeschlagen")
+        .run(|app, event| {
+            // Cmd+Q bzw. Beenden aus dem Menü
+            if let RunEvent::ExitRequested { code: None, api, .. } = event {
+                if !app.state::<QuitGate>().0.load(Ordering::SeqCst) && stored_supporter(app).is_none() {
+                    api.prevent_exit();
+                    let _ = app.emit("quit-requested", ());
+                }
+            }
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ed25519_dalek::{Signer, SigningKey};
+
+    fn make(key: &SigningKey, payload: &str) -> String {
+        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let sig = key.sign(payload.as_bytes());
+        format!("CNV1.{}.{}", b64.encode(payload), b64.encode(sig.to_bytes()))
+    }
+
+    #[test]
+    fn supporter_codes() {
+        let signing = SigningKey::from_bytes(&[7; 32]);
+        let public = signing.verifying_key().to_bytes();
+        let code = make(&signing, "Erika Muster|2026-11-07");
+        assert_eq!(verify_with(&public, &code).as_deref(), Some("Erika Muster"));
+        assert_eq!(verify_with(&public, &format!("  {code}\n")).as_deref(), Some("Erika Muster"));
+        let standard = code.replace('-', "+").replace('_', "/") + "==";
+        assert!(verify_with(&public, &standard).is_some() || !code.contains(['-', '_']));
+        let forged = code.replacen("CNV1.", "CNV1.X", 1);
+        assert!(verify_with(&public, &forged).is_none());
+        let other = SigningKey::from_bytes(&[8; 32]);
+        assert!(verify_with(&public, &make(&other, "Erika Muster")).is_none());
+        assert!(verify_with(&public, "CNV2.a.b").is_none());
+        assert!(verify_with(&public, &(code.clone() + ".x")).is_none());
+        assert!(verify_with(&public, "").is_none());
+        assert!(verify_supporter(&code).is_none(), "Testschlüssel darf nicht als echter gelten");
+    }
 }

@@ -8,7 +8,6 @@ reveal|Im Ordner zeigen|Show in folder|Afficher dans le dossier|Mostrar en la ca
 pick|Dateien wählen|Choose files|Choisir des fichiers|Elegir archivos|Scegli file
 paste|Aus Zwischenablage|From clipboard|Depuis le presse-papiers|Desde el portapapeles|Dagli appunti
 cancel|Abbrechen|Cancel|Annuler|Cancelar|Annulla
-skipAi|KI überspringen|Skip AI|Ignorer l’IA|Omitir IA|Salta IA
 dropTitle|Dateien hier ablegen|Drop files here|Déposez les fichiers ici|Suelte los archivos aquí|Trascina qui i file
 dropSub|PDF, PNG, JPG, TIFF, BMP. Einfügen mit Strg/⌘+V|PDF, PNG, JPG, TIFF, BMP. Paste with Ctrl/⌘+V|PDF, PNG, JPG, TIFF, BMP. Coller avec Ctrl/⌘+V|PDF, PNG, JPG, TIFF, BMP. Pegar con Ctrl/⌘+V|PDF, PNG, JPG, TIFF, BMP. Incolla con Ctrl/⌘+V
 mergeDropTitle|PDFs zum Zusammenführen ablegen|Drop PDFs to merge|Déposez les PDF à fusionner|Suelte los PDF que quiere combinar|Trascina i PDF da unire
@@ -19,7 +18,6 @@ cancelled|Abgebrochen|Cancelled|Annulé|Cancelado|Annullato
 loadingFile|Datei wird geladen …|Loading file …|Chargement du fichier …|Cargando archivo …|Caricamento del file …
 stageText|Text wird gelesen: Seite %s von %s|Reading text: page %s of %s|Lecture du texte : page %s sur %s|Leyendo texto: página %s de %s|Lettura del testo: pagina %s di %s
 stageOcr|Texterkennung: Seite %s von %s|Recognizing text: page %s of %s|Reconnaissance : page %s sur %s|Reconociendo texto: página %s de %s|Riconoscimento: pagina %s di %s
-stageAi|KI korrigiert den Text …|AI is correcting the text …|L’IA corrige le texte …|La IA corrige el texto …|L’IA corregge il testo …
 stageBuild|Dokument wird geschrieben …|Writing document …|Écriture du document …|Escribiendo documento …|Scrittura del documento …
 doneOne|Fertig: %s|Done: %s|Terminé : %s|Listo: %s|Fatto: %s
 doneMany|Fertig: %s Dokumente|Done: %s documents|Terminé : %s documents|Listo: %s documentos|Fatto: %s documenti
@@ -43,7 +41,6 @@ errClipboard|Zugriff verweigert. Bitte mit Strg/⌘+V einfügen.|Access denied. 
 tabGeneral|Allgemein|General|Général|General|Generale
 tabOutput|Ausgabe|Output|Sortie|Salida|Output
 tabText|Text|Text|Texte|Texto|Testo
-tabAi|KI|AI|IA|IA|IA
 language|Sprache|Language|Langue|Idioma|Lingua
 theme|Erscheinungsbild|Appearance|Apparence|Apariencia|Aspetto
 themeSystem|System|System|Système|Sistema|Sistema
@@ -102,18 +99,29 @@ lang_tur|Türkisch|Turkish|Turc|Turco|Turco
 lang_rus|Russisch|Russian|Russe|Ruso|Russo
 lang_jpn|Japanisch|Japanese|Japonais|Japonés|Giapponese
 lang_chi_sim|Chinesisch (vereinfacht)|Chinese (simplified)|Chinois (simplifié)|Chino (simplificado)|Cinese (semplificato)
-aiEnabled|Text mit KI korrigieren|Correct text with AI|Corriger le texte avec l’IA|Corregir el texto con IA|Correggi il testo con l’IA
-aiHint|Korrigiert eindeutige Erkennungsfehler und Überschriftenebenen. Tabellen bleiben unberührt. Schlägt der Aufruf fehl, bleibt der erkannte Text erhalten.|Fixes clear recognition errors and heading levels. Tables stay untouched. If the call fails, the recognized text is kept.|Corrige les erreurs évidentes et les niveaux de titre. Les tableaux restent intacts. En cas d’échec, le texte reconnu est conservé.|Corrige errores claros y niveles de título. Las tablas no se tocan. Si falla, se conserva el texto reconocido.|Corregge errori evidenti e livelli dei titoli. Le tabelle restano intatte. In caso di errore resta il testo riconosciuto.
-aiMethod|Verfahren|Method|Méthode|Método|Metodo
-aiDirect|Anbieter direkt (eigener Schlüssel)|Provider directly (own key)|Fournisseur direct (clé personnelle)|Proveedor directo (clave propia)|Fornitore diretto (chiave propria)
-aiOllama|Ollama oder Open WebUI (eigener Server)|Ollama or Open WebUI (own server)|Ollama ou Open WebUI (serveur personnel)|Ollama u Open WebUI (servidor propio)|Ollama o Open WebUI (server proprio)
-aiProvider|Anbieter|Provider|Fournisseur|Proveedor|Fornitore
-aiUrl|Server-Adresse|Server address|Adresse du serveur|Dirección del servidor|Indirizzo del server
-aiModel|Modell|Model|Modèle|Modelo|Modello
-aiKey|API-Schlüssel|API key|Clé API|Clave API|Chiave API
-keyStored|Schlüssel im Schlüsselbund des Systems hinterlegt.|Key stored in the system keychain.|Clé enregistrée dans le trousseau du système.|Clave guardada en el llavero del sistema.|Chiave salvata nel portachiavi di sistema.
-keyMissing|Noch kein Schlüssel hinterlegt.|No key stored yet.|Aucune clé enregistrée.|Aún no hay clave guardada.|Nessuna chiave salvata.
-aiExternal|Achtung: Der Dokumenttext wird an den gewählten Anbieter gesendet. Für vertrauliche Unterlagen einen eigenen Server nutzen.|Note: the document text is sent to the chosen provider. Use your own server for confidential documents.|Attention : le texte du document est envoyé au fournisseur choisi. Utilisez votre propre serveur pour les documents confidentiels.|Atención: el texto del documento se envía al proveedor elegido. Use un servidor propio para documentos confidenciales.|Attenzione: il testo del documento viene inviato al fornitore scelto. Per documenti riservati usa un server proprio.
+tabSupport|Unterstützen|Support|Soutenir|Apoyar|Sostieni
+supportTitle|Cnvrtr unterstützen|Support Cnvrtr|Soutenir Cnvrtr|Apoyar Cnvrtr|Sostieni Cnvrtr
+supportText|Cnvrtr ist kostenlos und ohne Werbung. Mit einer Spende hilfst Du, es weiterzuentwickeln.|Cnvrtr is free and ad-free. A donation helps keep it going.|Cnvrtr est gratuit et sans publicité. Un don aide à le faire évoluer.|Cnvrtr es gratuito y sin anuncios. Una donación ayuda a seguir desarrollándolo.|Cnvrtr è gratuito e senza pubblicità. Una donazione aiuta a svilupparlo.
+donate|Jetzt spenden|Donate now|Faire un don|Donar ahora|Dona ora
+codeTitle|Unterstützer-Code|Supporter code|Code de soutien|Código de apoyo|Codice sostenitore
+codeHint|Nach einer Spende bekommst Du einen Code per Mail. Er blendet den Hinweis beim Beenden aus und gilt auch für die Mac-App.|After donating you receive a code by email. It hides the reminder on quit and also works for the Mac app.|Après un don, vous recevez un code par e-mail. Il masque le rappel à la fermeture et vaut aussi pour l’app Mac.|Tras donar recibes un código por correo. Oculta el aviso al salir y también sirve para la app de Mac.|Dopo una donazione ricevi un codice via e-mail. Nasconde il promemoria all’uscita e vale anche per l’app Mac.
+codePlaceholder|Code einfügen|Paste code|Coller le code|Pegar código|Incolla il codice
+activate|Aktivieren|Activate|Activer|Activar|Attiva
+codeValid|Danke, %s! Code aktiv.|Thank you, %s! Code active.|Merci, %s ! Code actif.|¡Gracias, %s! Código activo.|Grazie, %s! Codice attivo.
+codeInvalid|Dieser Code ist ungültig.|This code is not valid.|Ce code n’est pas valide.|Este código no es válido.|Questo codice non è valido.
+quitTitle|Gefällt Dir Cnvrtr?|Enjoying Cnvrtr?|Cnvrtr vous plaît ?|¿Te gusta Cnvrtr?|Ti piace Cnvrtr?
+quitText|Cnvrtr ist kostenlos und ohne Werbung. Mit einer Spende hilfst Du, es weiterzuentwickeln. Mit einem Unterstützer-Code verschwindet dieser Hinweis.|Cnvrtr is free and ad-free. A donation helps keep it going. A supporter code hides this reminder.|Cnvrtr est gratuit et sans publicité. Un don aide à le faire évoluer. Un code de soutien masque ce rappel.|Cnvrtr es gratuito y sin anuncios. Una donación ayuda a seguir desarrollándolo. Un código de apoyo oculta este aviso.|Cnvrtr è gratuito e senza pubblicità. Una donazione aiuta a svilupparlo. Un codice sostenitore nasconde questo promemoria.
+quitSupport|Unterstützen …|Support …|Soutenir …|Apoyar …|Sostieni …
+quitEnterCode|Code eingeben …|Enter code …|Saisir un code …|Introducir código …|Inserisci codice …
+quit|Beenden|Quit|Quitter|Salir|Esci
+help|Hilfe|Help|Aide|Ayuda|Aiuto
+website|Website|Website|Site web|Sitio web|Sito web
+sourceCode|Quellcode|Source code|Code source|Código fuente|Codice sorgente
+email|E-Mail an adminwerk|Email adminwerk|Écrire à adminwerk|Escribir a adminwerk|Scrivi ad adminwerk
+about|Über Cnvrtr|About Cnvrtr|À propos de Cnvrtr|Acerca de Cnvrtr|Informazioni su Cnvrtr
+aboutText|Wandelt Bilder und PDFs, auch Scans ohne Textebene, in bearbeitbare Dokumente um. Die Umwandlung läuft vollständig auf diesem Rechner.|Converts images and PDFs, including scans without a text layer, into editable documents. Conversion runs entirely on this computer.|Convertit images et PDF, y compris les numérisations sans couche texte, en documents modifiables. La conversion se fait entièrement sur cet ordinateur.|Convierte imágenes y PDF, incluso escaneos sin capa de texto, en documentos editables. La conversión se hace por completo en este equipo.|Converte immagini e PDF, anche scansioni senza livello di testo, in documenti modificabili. La conversione avviene interamente su questo computer.
+components|Verwendete Komponenten|Components used|Composants utilisés|Componentes utilizados|Componenti utilizzati
+close|Schließen|Close|Fermer|Cerrar|Chiudi
 `;
 
 const STRINGS = { de: {}, en: {}, fr: {}, es: {}, it: {} };

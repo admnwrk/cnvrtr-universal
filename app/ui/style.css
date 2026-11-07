@@ -72,3 +72,17 @@ nav button[aria-selected=true] { color: var(--signal-text); border-bottom-color:
 .lang button { padding: 2px 8px; }
 #typography { display: grid; grid-template-columns: 76px minmax(90px, 1fr) 62px auto; gap: 6px 8px; align-items: center; }
 #typography input[type=text], #typography input[type=number] { width: 100%; }
+.header-actions { display: flex; align-items: center; gap: 4px; }
+.menu { position: relative; }
+#help-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; min-width: 200px; display: flex; flex-direction: column; padding: 4px 0; background: var(--papier); color: var(--tinte); border: 1px solid var(--linie); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+#help-menu[hidden] { display: none; }
+#help-menu button { border: 0; text-align: left; padding: 6px 14px; }
+#help-menu button:hover, #help-menu button:focus-visible { background: var(--papier2); outline: none; }
+#help-menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--linie); }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+p.ok { color: var(--erfolg); margin: 0; }
+dialog h3 { margin: 12px 0 4px; font-size: 13px; }
+.components { margin: 0; padding-left: 18px; color: var(--grau); font-size: 12px; }
+#quit-code { margin-bottom: 8px; }
+#quit-code[hidden], #code-entry[hidden] { display: none; }
+#code-entry { display: flex; flex-direction: column; gap: 8px; }

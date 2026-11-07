@@ -6,7 +6,23 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><strong>Cnvrtr</strong><button id="open-settings" class="plain" data-i18n="settings"></button></header>
+<header>
+  <strong>Cnvrtr</strong>
+  <div class="header-actions">
+    <button id="open-support" class="plain" data-i18n="tabSupport"></button>
+    <div class="menu">
+      <button id="help-button" class="plain" aria-haspopup="menu" aria-expanded="false" aria-controls="help-menu" data-i18n="help"></button>
+      <div id="help-menu" role="menu" hidden>
+        <button role="menuitem" data-link="website" data-i18n="website"></button>
+        <button role="menuitem" data-link="source" data-i18n="sourceCode"></button>
+        <button role="menuitem" data-link="email" data-i18n="email"></button>
+        <hr>
+        <button role="menuitem" id="open-about" data-i18n="about"></button>
+      </div>
+    </div>
+    <button id="open-settings" class="plain" data-i18n="settings"></button>
+  </div>
+</header>
 <main>
   <div class="top">
     <label class="check"><input type="checkbox" id="merge-mode"> <span data-i18n="mergeToggle"></span></label>
@@ -51,7 +67,7 @@
     <button role="tab" data-tab="general" data-i18n="tabGeneral"></button>
     <button role="tab" data-tab="output" data-i18n="tabOutput"></button>
     <button role="tab" data-tab="text" data-i18n="tabText"></button>
-    <button role="tab" data-tab="ai" data-i18n="tabAi"></button>
+    <button role="tab" data-tab="support" data-i18n="tabSupport"></button>
   </nav>
   <div class="panes">
     <section data-pane="general">
@@ -86,20 +102,55 @@
       <div id="typography"></div>
       <datalist id="fonts"><option>Arial<option>Calibri<option>Cambria<option>Courier New<option>Georgia<option>Helvetica<option>Liberation Sans<option>Liberation Serif<option>Segoe UI<option>Tahoma<option>Times New Roman<option>Verdana</datalist>
     </section>
-    <section data-pane="ai">
-      <label class="check"><input type="checkbox" id="s-aiEnabled"> <span data-i18n="aiEnabled"></span></label>
-      <p class="hint" data-i18n="aiHint"></p>
-      <label><span data-i18n="aiMethod"></span><select id="s-aiMethod"></select></label>
-      <label id="provider-row"><span data-i18n="aiProvider"></span><select id="s-aiProvider"></select></label>
-      <label id="url-row"><span data-i18n="aiUrl"></span><input id="s-aiUrl" type="url" spellcheck="false"></label>
-      <label><span data-i18n="aiModel"></span><input id="ai-model" spellcheck="false"></label>
-      <div id="key-row">
-        <label><span data-i18n="aiKey"></span><input id="ai-key" type="password" autocomplete="off" spellcheck="false"></label>
-        <div class="row"><span id="key-state" class="grow hint"></span><button id="key-save" data-i18n="save"></button><button id="key-delete" data-i18n="remove"></button></div>
+    <section data-pane="support">
+      <h3 data-i18n="supportTitle"></h3>
+      <p data-i18n="supportText"></p>
+      <div><button class="primary" data-link="donate" data-i18n="donate"></button></div>
+      <h3 data-i18n="codeTitle"></h3>
+      <p class="ok" id="supporter-state" hidden></p>
+      <div id="code-entry">
+        <p class="hint" data-i18n="codeHint"></p>
+        <div class="row">
+          <input id="code-input" class="grow mono" autocomplete="off" spellcheck="false" data-i18n-placeholder="codePlaceholder" data-i18n-label="codeTitle">
+          <button id="code-activate" data-i18n="activate"></button>
+        </div>
+        <p class="error" id="code-error"></p>
       </div>
-      <p class="warning" id="ai-external" data-i18n="aiExternal"></p>
     </section>
   </div>
+</dialog>
+<dialog id="quit">
+  <h2 data-i18n="quitTitle"></h2>
+  <p data-i18n="quitText"></p>
+  <div id="quit-code" class="row" hidden>
+    <input id="quit-code-input" class="grow mono" autocomplete="off" spellcheck="false" data-i18n-placeholder="codePlaceholder" data-i18n-label="codeTitle">
+    <button id="quit-code-activate" data-i18n="activate"></button>
+  </div>
+  <p class="error" id="quit-code-error"></p>
+  <div class="actions end">
+    <button id="quit-enter-code" data-i18n="quitEnterCode"></button>
+    <button id="quit-support" data-i18n="quitSupport"></button>
+    <button id="quit-now" class="primary" data-i18n="quit"></button>
+  </div>
+</dialog>
+
+<dialog id="about">
+  <h2 data-i18n="about"></h2>
+  <p class="mono" id="about-version"></p>
+  <p data-i18n="aboutText"></p>
+  <div class="actions"><button class="plain" data-link="website" data-i18n="website"></button><button class="plain" data-link="source" data-i18n="sourceCode"></button><button class="plain" data-link="email">post@adminwerk.com</button></div>
+  <h3 data-i18n="components"></h3>
+  <ul class="components">
+    <li>Tauri, Rust: MIT/Apache-2.0</li>
+    <li>Tesseract OCR: Apache-2.0</li>
+    <li>PDFium, pypdfium2: Apache-2.0/BSD</li>
+    <li>Pillow: MIT-CMU</li>
+    <li>NumPy: BSD-3-Clause</li>
+    <li>python-docx, lxml: MIT/BSD</li>
+    <li>odfpy: Apache-2.0</li>
+    <li>CPython: PSF</li>
+  </ul>
+  <div class="actions end"><button id="close-about" class="primary" data-i18n="close"></button></div>
 </dialog>
 <script src="i18n.js"></script>
 <script src="app.js"></script>

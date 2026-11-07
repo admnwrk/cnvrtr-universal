@@ -4,7 +4,6 @@ Einfacher Aufruf: cnvrtr_core EINGABE AUSGABE [--lang deu+eng]
 Für die App:      cnvrtr_core --request   (erste stdin-Zeile: JSON-Auftrag)
 
 Auf stdout steht je Zeile ein JSON-Objekt: Fortschritt mit "event", zuletzt das Ergebnis mit "ok".
-Weitere stdin-Zeile „skip-ai“ überspringt die laufende KI-Korrektur.
 """
 import argparse
 import csv
@@ -17,7 +16,6 @@ import shutil
 import ssl
 import subprocess
 import sys
-import threading
 import time
 import urllib.request
 from collections import defaultdict
@@ -28,7 +26,6 @@ import pypdfium2.raw as raw
 import truststore
 from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
 
-import ai
 import layout
 import writers
 from tables import Word, deskew, detect_tables, detect_vector_tables, erase_lines, place_words
@@ -299,9 +296,8 @@ def _resolve_size(request: dict, detected: tuple[str, str]) -> tuple[int, int]:
     return writers.page_dxa(*detected)
 
 
-def convert_request(request: dict, skip_ai: threading.Event | None = None, notify=lambda **e: None) -> dict:
+def convert_request(request: dict, notify=lambda **e: None) -> dict:
     started = time.perf_counter()
-    skip_ai = skip_ai or threading.Event()
     inputs = [Path(p) for p in request["inputs"]]
     fmt = request.get("format", "docx")
     if fmt not in ("docx", "rtf", "odt"):
@@ -314,7 +310,6 @@ def convert_request(request: dict, skip_ai: threading.Event | None = None, notif
     if len(inputs) > 1 and output and not merged:
         raise EngineError("Mehrere Dateien einzeln brauchen einen Ausgabeordner")
     template = request.get("template") if fmt == "docx" else None
-    ai_config = request.get("ai") if request.get("ai", {}).get("enabled") else None
     warnings: list[str] = []
     outputs: list[str] = []
     stats = {"pages": 0, "ocrPages": 0, "lines": 0, "tables": 0}
@@ -330,10 +325,6 @@ def convert_request(request: dict, skip_ai: threading.Event | None = None, notif
                    fileIndex=index + 1, fileCount=len(inputs))
 
         pages, detected = extract(src, lang, dpi, progress)
-        if ai_config and not skip_ai.is_set():
-            warnings.extend(ai.refine(pages, ai_config, skip_ai,
-                                      lambda: notify(event="progress", stage="ai", page=1, total=1, file=src.name,
-                                                     fileIndex=index + 1, fileCount=len(inputs))))
         for page in pages:
             stats["pages"] += 1
             stats["ocrPages"] += page.used_ocr
@@ -423,15 +414,7 @@ def handle_request() -> dict:
         return languages()
     if action != "convert":
         raise EngineError(f"Unbekannte Aktion: {action}")
-    skip = threading.Event()
-
-    def watch():
-        for line in sys.stdin:
-            if line.strip() == "skip-ai":
-                skip.set()
-
-    threading.Thread(target=watch, daemon=True).start()
-    return convert_request(request, skip, emit)
+    return convert_request(request, emit)
 
 
 def main() -> int:
@@ -457,6 +440,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     code = main()
-    sys.stdout.flush()
-    # Hart beenden: Der Thread, der auf stdin wartet, stört sonst das Herunterfahren von Python.
-    os._exit(code)
+    sys.exit(code)

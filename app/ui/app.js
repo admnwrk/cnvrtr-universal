@@ -6,7 +6,6 @@ const IMAGE_TYPES = ["png", "jpg", "jpeg", "tif", "tiff", "bmp"];
 const BUNDLED = ["deu", "eng", "fra", "spa", "ita"];
 const DOWNLOADABLE = ["por", "nld", "pol", "tur", "rus", "jpn", "chi_sim"];
 const LEVELS = ["h1", "h2", "h3", "h4", "h5", "h6", "body", "small"];
-const DEFAULT_MODELS = { anthropic: "claude-sonnet-5-5", openAI: "gpt-4o-mini", grok: "grok-2-latest", gemini: "gemini-1.5-flash" };
 
 function preset(name) {
   const [font, sizes] = name === "serif"
@@ -21,13 +20,15 @@ function preset(name) {
 const DEFAULTS = {
   uiLang: (navigator.language || "de").slice(0, 2), theme: "system", autoOpen: true, format: "docx", dpi: 300,
   pageMode: "auto", pageFormat: "a4", orientation: "portrait", saveNext: true, languages: ["deu", "eng"],
-  template: "", typography: preset("sans"), aiEnabled: false, aiMethod: "direct", aiProvider: "anthropic",
-  aiUrl: "http://localhost:11434", aiModels: {},
+  template: "", typography: preset("sans"),
 };
+const OBSOLETE = ["aiEnabled", "aiMethod", "aiProvider", "aiUrl", "aiModels"];
 
 function loadSettings() {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("cnvrtr") || "{}") };
+    const stored = JSON.parse(localStorage.getItem("cnvrtr") || "{}");
+    OBSOLETE.forEach((key) => delete stored[key]);
+    return { ...DEFAULTS, ...stored };
   } catch {
     return { ...DEFAULTS };
   }
@@ -51,7 +52,7 @@ const stem = (path) => path.replace(/\.[^.\\/]+$/, "");
 // Oberfläche
 
 let running = false;
-let aiStage = false;
+let supporterName = null;
 let lastOutputs = [];
 
 function applyTheme() {
@@ -68,6 +69,7 @@ function translate() {
   document.documentElement.lang = settings.uiLang;
   document.querySelectorAll("[data-i18n]").forEach((node) => { node.textContent = t(node.dataset.i18n); });
   document.querySelectorAll("[data-i18n-label]").forEach((node) => node.setAttribute("aria-label", t(node.dataset.i18nLabel)));
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((node) => { node.placeholder = t(node.dataset.i18nPlaceholder); });
   updateDropText();
   fillSelect($("s-uiLang"), [["de", "Deutsch"], ["en", "English"], ["fr", "Français"], ["es", "Español"], ["it", "Italiano"]], settings.uiLang);
   fillSelect($("s-theme"), [["system", t("themeSystem")], ["light", t("themeLight")], ["dark", t("themeDark")]], settings.theme);
@@ -76,11 +78,10 @@ function translate() {
   fillSelect($("s-pageMode"), [["auto", t("pageAuto")], ["manual", t("pageManual")]], settings.pageMode);
   fillSelect($("s-pageFormat"), [["a4", "A4"], ["a3", "A3"], ["letter", "US Letter"], ["legal", "US Legal"]], settings.pageFormat);
   fillSelect($("s-orientation"), [["portrait", t("portrait")], ["landscape", t("landscape")]], settings.orientation);
-  fillSelect($("s-aiMethod"), [["direct", t("aiDirect")], ["openRouter", "OpenRouter"], ["ollama", t("aiOllama")]], settings.aiMethod);
-  fillSelect($("s-aiProvider"), [["anthropic", "Anthropic"], ["openAI", "OpenAI"], ["grok", "xAI Grok"], ["gemini", "Google Gemini"]], settings.aiProvider);
-  $("cancel").textContent = t(aiStage ? "skipAi" : "cancel");
+  $("cancel").textContent = t("cancel");
   if (!running) $("status-line").textContent = t("ready");
   renderSettings();
+  renderSupporter();
 }
 
 function updateDropText() {
@@ -89,34 +90,9 @@ function updateDropText() {
   $("drop-sub").textContent = t(merge ? "mergeDropSub" : "dropSub");
 }
 
-function aiAccount() {
-  if (settings.aiMethod === "openRouter") return "openRouter";
-  return settings.aiMethod === "direct" ? settings.aiProvider : null;
-}
-
-function aiModelKey() {
-  return settings.aiMethod === "direct" ? settings.aiProvider : settings.aiMethod;
-}
-
-function aiModel() {
-  return settings.aiModels[aiModelKey()] ?? DEFAULT_MODELS[aiModelKey()] ?? "";
-}
-
-async function refreshKeyState() {
-  const account = aiAccount();
-  if (!account) return;
-  try {
-    const stored = await invoke("has_api_key", { account });
-    if (account === aiAccount()) $("key-state").textContent = t(stored ? "keyStored" : "keyMissing");
-  } catch (error) {
-    $("key-state").textContent = String(error);
-  }
-}
-
 function renderSettings() {
   $("s-autoOpen").checked = settings.autoOpen;
   $("s-saveNext").checked = settings.saveNext;
-  $("s-aiEnabled").checked = settings.aiEnabled;
   $("manual-page").style.display = settings.pageMode === "manual" ? "" : "none";
   $("save-hint").textContent = t(settings.saveNext ? "saveNextOn" : "saveNextOff");
   const templated = settings.format === "docx" && settings.template;
@@ -124,14 +100,28 @@ function renderSettings() {
   $("template-pick").disabled = settings.format !== "docx";
   $("template-remove").disabled = !settings.template;
   $("typography").querySelectorAll("input").forEach((input) => { input.disabled = Boolean(templated); });
-  const external = settings.aiMethod !== "ollama";
-  $("provider-row").style.display = settings.aiMethod === "direct" ? "" : "none";
-  $("url-row").style.display = external ? "none" : "";
-  $("key-row").style.display = external ? "" : "none";
-  $("ai-external").style.display = external ? "" : "none";
-  $("s-aiUrl").value = settings.aiUrl;
-  $("ai-model").value = aiModel();
-  refreshKeyState();
+}
+
+function renderSupporter() {
+  $("supporter-state").hidden = !supporterName;
+  $("code-entry").hidden = Boolean(supporterName);
+  if (supporterName) $("supporter-state").textContent = t("codeValid", supporterName);
+}
+
+/** Prüft den Code in Rust; true bei Erfolg. */
+async function activateCode(input, errorBox) {
+  const code = input.value.trim();
+  if (!code) return false;
+  try {
+    supporterName = await invoke("activate_supporter", { code });
+    input.value = "";
+    errorBox.textContent = "";
+    renderSupporter();
+    return true;
+  } catch {
+    errorBox.textContent = t("codeInvalid");
+    return false;
+  }
 }
 
 function renderTypography() {
@@ -233,7 +223,6 @@ function setRunning(state) {
   $("pick").disabled = $("paste").disabled = $("merge-mode").disabled = state;
   $("progress").hidden = !state;
   $("cancel").hidden = !state;
-  aiStage = false;
   $("cancel").textContent = t("cancel");
   if (state) {
     $("message").textContent = "";
@@ -296,10 +285,6 @@ function buildRequest(inputs, mode, target) {
     lang: (settings.languages.length ? settings.languages : ["deu", "eng"]).join("+"),
     pageMode: settings.pageMode, pageFormat: settings.pageFormat, orientation: settings.orientation,
     typography: settings.typography, template: settings.template || null,
-    ai: {
-      enabled: settings.aiEnabled, method: settings.aiMethod, provider: settings.aiProvider,
-      model: aiModel(), baseUrl: settings.aiUrl,
-    },
   };
 }
 
@@ -429,19 +414,12 @@ document.addEventListener("paste", (event) => {
   }
 });
 $("merge-mode").onchange = updateDropText;
-$("cancel").onclick = () => {
-  if (aiStage) {
-    invoke("skip_ai");
-    aiStage = false;
-    $("cancel").textContent = t("cancel");
-  } else {
-    invoke("cancel");
-  }
-};
+$("cancel").onclick = () => invoke("cancel");
 $("open-result").onclick = () => lastOutputs.forEach((path) => invoke("open_document", { path }).catch(showFailure));
 $("reveal-result").onclick = () => invoke("reveal_document", { path: lastOutputs[0] }).catch(showFailure);
 
 $("open-settings").onclick = () => { showTab("general"); $("settings").showModal(); };
+$("open-support").onclick = () => { showTab("support"); $("settings").showModal(); };
 $("close-settings").onclick = () => $("settings").close();
 document.querySelectorAll("nav button").forEach((button) => { button.onclick = () => showTab(button.dataset.tab); });
 
@@ -468,33 +446,6 @@ bind("s-pageMode", "pageMode");
 bind("s-pageFormat", "pageFormat");
 bind("s-orientation", "orientation");
 bind("s-saveNext", "saveNext");
-bind("s-aiEnabled", "aiEnabled");
-bind("s-aiMethod", "aiMethod");
-bind("s-aiProvider", "aiProvider");
-bind("s-aiUrl", "aiUrl");
-$("ai-model").onchange = (event) => {
-  settings.aiModels[aiModelKey()] = event.target.value.trim();
-  persist();
-};
-$("key-save").onclick = async () => {
-  const key = $("ai-key").value.trim();
-  if (!key) return;
-  try {
-    await invoke("set_api_key", { account: aiAccount(), key });
-    $("ai-key").value = "";
-    refreshKeyState();
-  } catch (error) {
-    $("key-state").textContent = String(error);
-  }
-};
-$("key-delete").onclick = async () => {
-  try {
-    await invoke("delete_api_key", { account: aiAccount() });
-    refreshKeyState();
-  } catch (error) {
-    $("key-state").textContent = String(error);
-  }
-};
 $("template-pick").onclick = async () => {
   const path = await open({ filters: [{ name: "Word", extensions: ["dotx", "docx"] }] });
   if (path) {
@@ -514,10 +465,8 @@ document.querySelectorAll("[data-preset]").forEach((button) => {
 });
 
 listen("engine-progress", ({ payload }) => {
-  aiStage = payload.stage === "ai";
-  $("cancel").textContent = t(aiStage ? "skipAi" : "cancel");
   const file = payload.fileCount > 1 ? ` (${payload.fileIndex}/${payload.fileCount})` : "";
-  const label = { text: "stageText", ocr: "stageOcr", ai: "stageAi", build: "stageBuild" }[payload.stage];
+  const label = { text: "stageText", ocr: "stageOcr", build: "stageBuild" }[payload.stage];
   const staged = payload.stage === "text" || payload.stage === "ocr";
   setProgress(t(label, payload.page, payload.total) + file, staged ? payload.page / payload.total : null);
 });
@@ -528,7 +477,62 @@ window.__TAURI__.webview.getCurrentWebview().onDragDropEvent(({ payload }) => {
   if (payload.type === "drop" && !document.querySelector("dialog[open]")) start(payload.paths);
 });
 
-window.__TAURI__.app.getVersion().then((version) => { $("version").textContent = `v${version}`; });
+// Spenden, Hilfe, Beenden
+
+document.querySelectorAll("[data-link]").forEach((node) => {
+  node.addEventListener("click", () => {
+    closeHelp();
+    invoke("open_link", { name: node.dataset.link }).catch(showFailure);
+  });
+});
+$("code-activate").onclick = () => activateCode($("code-input"), $("code-error"));
+$("code-input").onkeydown = (event) => { if (event.key === "Enter") $("code-activate").click(); };
+
+function closeHelp() {
+  $("help-menu").hidden = true;
+  $("help-button").setAttribute("aria-expanded", "false");
+}
+$("help-button").onclick = (event) => {
+  event.stopPropagation();
+  const opening = $("help-menu").hidden;
+  $("help-menu").hidden = !opening;
+  $("help-button").setAttribute("aria-expanded", String(opening));
+  if (opening) $("help-menu").querySelector("button").focus();
+};
+document.addEventListener("click", (event) => { if (!event.target.closest(".menu")) closeHelp(); });
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !$("help-menu").hidden) { closeHelp(); $("help-button").focus(); }
+});
+$("open-about").onclick = () => { closeHelp(); $("about").showModal(); };
+$("close-about").onclick = () => $("about").close();
+
+listen("quit-requested", () => {
+  const dialog = $("quit");
+  if (dialog.open) return;
+  document.querySelectorAll("dialog[open]").forEach((open) => open.close());
+  $("quit-code").hidden = true;
+  $("quit-code-error").textContent = "";
+  dialog.showModal();
+});
+$("quit-now").onclick = () => invoke("quit_app");
+$("quit-support").onclick = () => {
+  $("quit").close();
+  invoke("open_link", { name: "donate" }).catch(showFailure);
+};
+$("quit-enter-code").onclick = () => {
+  $("quit-code").hidden = false;
+  $("quit-code-input").focus();
+};
+$("quit-code-activate").onclick = async () => {
+  if (await activateCode($("quit-code-input"), $("quit-code-error"))) invoke("quit_app");
+};
+$("quit-code-input").onkeydown = (event) => { if (event.key === "Enter") $("quit-code-activate").click(); };
+
+window.__TAURI__.app.getVersion().then((version) => {
+  $("version").textContent = `v${version}`;
+  $("about-version").textContent = `Cnvrtr Universal ${version}`;
+});
+invoke("supporter").then((name) => { supporterName = name; renderSupporter(); }).catch(() => {});
 applyTheme();
 renderTypography();
 translate();

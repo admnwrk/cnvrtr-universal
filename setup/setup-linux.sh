@@ -8,15 +8,15 @@ echo "Es wird nichts ohne deine Zustimmung installiert."
 [ "$(id -u)" = 0 ] && { echo "Bitte nicht mit sudo starten; das Skript fragt selbst, wenn nötig." >&2; exit 2; }
 
 if have apt-get; then
-  PM=apt; PKGS="build-essential curl wget file pkg-config patchelf libssl-dev libdbus-1-dev libxdo-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev tesseract-ocr"
+  PM=apt; PKGS="build-essential curl wget file pkg-config patchelf libssl-dev libxdo-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev tesseract-ocr"
   CHECK() { dpkg -s "$1" >/dev/null 2>&1; }
   INSTALL="sudo apt-get update && sudo apt-get install -y"
 elif have dnf; then
-  PM=dnf; PKGS="gcc gcc-c++ make curl wget file pkgconf-pkg-config patchelf openssl-devel dbus-devel libxdo-devel gtk3-devel webkit2gtk4.1-devel librsvg2-devel libappindicator-gtk3-devel tesseract"
+  PM=dnf; PKGS="gcc gcc-c++ make curl wget file pkgconf-pkg-config patchelf openssl-devel libxdo-devel gtk3-devel webkit2gtk4.1-devel librsvg2-devel libappindicator-gtk3-devel tesseract"
   CHECK() { rpm -q "$1" >/dev/null 2>&1; }
   INSTALL="sudo dnf install -y"
 elif have pacman; then
-  PM=pacman; PKGS="base-devel curl wget file patchelf openssl dbus xdotool gtk3 webkit2gtk-4.1 librsvg libappindicator-gtk3 tesseract tesseract-data-eng"
+  PM=pacman; PKGS="base-devel curl wget file patchelf openssl xdotool gtk3 webkit2gtk-4.1 librsvg libappindicator-gtk3 tesseract tesseract-data-eng"
   CHECK() { pacman -Qi "$1" >/dev/null 2>&1 || pacman -Qg "$1" >/dev/null 2>&1; }
   INSTALL="sudo pacman -S --needed --noconfirm"
 else
