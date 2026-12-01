@@ -505,6 +505,12 @@ document.addEventListener("keydown", (event) => {
 });
 $("open-about").onclick = () => { closeHelp(); $("about").showModal(); };
 $("close-about").onclick = () => $("about").close();
+$("open-license").onclick = async () => {
+  // Der Text bleibt englisch: Nur das Original der Lizenz ist verbindlich.
+  if (!$("license-text").textContent) $("license-text").textContent = await invoke("license_text");
+  $("license").showModal();
+};
+$("close-license").onclick = () => $("license").close();
 
 listen("quit-requested", () => {
   const dialog = $("quit");

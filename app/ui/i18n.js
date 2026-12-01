@@ -122,6 +122,8 @@ about|Über Cnvrtr|About Cnvrtr|À propos de Cnvrtr|Acerca de Cnvrtr|Informazion
 aboutText|Wandelt Bilder und PDFs, auch Scans ohne Textebene, in bearbeitbare Dokumente um. Die Umwandlung läuft vollständig auf diesem Rechner.|Converts images and PDFs, including scans without a text layer, into editable documents. Conversion runs entirely on this computer.|Convertit images et PDF, y compris les numérisations sans couche texte, en documents modifiables. La conversion se fait entièrement sur cet ordinateur.|Convierte imágenes y PDF, incluso escaneos sin capa de texto, en documentos editables. La conversión se hace por completo en este equipo.|Converte immagini e PDF, anche scansioni senza livello di testo, in documenti modificabili. La conversione avviene interamente su questo computer.
 components|Verwendete Komponenten|Components used|Composants utilisés|Componentes utilizados|Componenti utilizzati
 close|Schließen|Close|Fermer|Cerrar|Chiudi
+license|Lizenz|License|Licence|Licencia|Licenza
+licenseNote|Freie Software unter der MIT-Lizenz. Die Nutzung erfolgt auf eigenes Risiko, jede Haftung ist ausgeschlossen, soweit das Gesetz es zulässt.|Free software under the MIT License. Use at your own risk; all liability is excluded to the extent permitted by law.|Logiciel libre sous licence MIT. Utilisation à vos risques et périls ; toute responsabilité est exclue dans la mesure permise par la loi.|Software libre bajo la licencia MIT. El uso es bajo su propio riesgo; se excluye toda responsabilidad en la medida en que la ley lo permita.|Software libero con licenza MIT. L'uso è a proprio rischio; ogni responsabilità è esclusa nei limiti consentiti dalla legge.
 `;
 
 const STRINGS = { de: {}, en: {}, fr: {}, es: {}, it: {} };

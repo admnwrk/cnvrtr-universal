@@ -82,6 +82,7 @@ nav button[aria-selected=true] { color: var(--signal-text); border-bottom-color:
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
 p.ok { color: var(--erfolg); margin: 0; }
 dialog h3 { margin: 12px 0 4px; font-size: 13px; }
+.license { max-height: 50vh; overflow: auto; margin: 0; padding: 10px; white-space: pre-wrap; font-size: 11px; background: var(--papier); border: 1px solid var(--linie); }
 .components { margin: 0; padding-left: 18px; color: var(--grau); font-size: 12px; }
 #quit-code { margin-bottom: 8px; }
 #quit-code[hidden], #code-entry[hidden] { display: none; }

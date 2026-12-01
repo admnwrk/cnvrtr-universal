@@ -196,6 +196,12 @@ fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+/// Lizenztext aus der Datei LICENSE im Projekt, beim Bauen eingebettet.
+#[tauri::command]
+fn license_text() -> &'static str {
+    include_str!("../../LICENSE")
+}
+
 #[tauri::command]
 fn temp_path(app: AppHandle, extension: String) -> Result<String, String> {
     Ok(new_temp(&app, &extension)?.to_string_lossy().into_owned())
@@ -247,7 +253,7 @@ fn main() {
         .manage(Job::default())
         .manage(QuitGate::default())
         .invoke_handler(tauri::generate_handler![
-            engine, engine_side, cancel, supporter, activate_supporter, open_link, quit_app,
+            engine, engine_side, cancel, supporter, activate_supporter, open_link, quit_app, license_text,
             temp_path, write_temp_png, remove_temp, open_document, reveal_document
         ])
         .setup(|app| {

@@ -150,7 +150,14 @@
     <li>odfpy: Apache-2.0</li>
     <li>CPython: PSF</li>
   </ul>
-  <div class="actions end"><button id="close-about" class="primary" data-i18n="close"></button></div>
+  <p class="hint" data-i18n="licenseNote"></p>
+  <div class="actions end"><button id="open-license" data-i18n="license"></button><button id="close-about" class="primary" data-i18n="close"></button></div>
+</dialog>
+
+<dialog id="license">
+  <h2 data-i18n="license"></h2>
+  <pre id="license-text" class="license" tabindex="0"></pre>
+  <div class="actions end"><button id="close-license" class="primary" data-i18n="close"></button></div>
 </dialog>
 <script src="i18n.js"></script>
 <script src="app.js"></script>
