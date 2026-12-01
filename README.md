@@ -6,8 +6,6 @@ Wandelt PDFs und Bilder, auch Scans ohne Textebene, in bearbeitbare Dokumente um
 
 - **Installer laden:** [Releases](https://github.com/admnwrk/cnvrtr-universal/releases)
 - **Selbst bauen:** [docs/BUILD.md](docs/BUILD.md)
-- **Release veröffentlichen:** [docs/RELEASE.md](docs/RELEASE.md)
-- **Installer für alle Systeme über GitHub bauen:** [docs/GITHUB.md](docs/GITHUB.md)
 - **Technik-Spike und Messwerte:** [spike/ERGEBNISSE.md](spike/ERGEBNISSE.md), Abhängigkeiten mit `uv sync --group bench`
 
 ## Aufbau

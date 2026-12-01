@@ -8,3 +8,4 @@ spike/out/
 spike/private/
 .DS_Store
 *.traineddata
+docs/intern/

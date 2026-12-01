@@ -9,7 +9,7 @@ Diese Anleitung führt dich von einem frischen Rechner bis zum fertigen Installe
 | **Administratorrechte** | ja, für einzelne Tools | ja, für Homebrew und Xcode-Tools, falls sie fehlen | ja, für Systempakete |
 | **Testweise gebaut** | noch nicht | ja, Apple Silicon | noch nicht |
 
-Du brauchst außerdem Git und Internetzugang. Der Zugriff auf das Repo auf `git.example.org` muss eingerichtet sein.
+Du brauchst außerdem Git und Internetzugang.
 
 ## Was installiert wird
 
@@ -147,6 +147,6 @@ Die Skripte lassen sich beliebig oft starten. Vorhandene Tools werden nicht erne
 | Windows: `link.exe not found` | Build Tools mit C++-Workload fehlen, Setup-Skript erneut ausführen |
 | Linux: `webkit2gtk-4.1` nicht gefunden | Distribution ist zu alt; Ubuntu 22.04 oder neuer verwenden |
 | Linux: AppImage-Schritt scheitert | Paket `libfuse2` installieren |
-| Windows SmartScreen oder macOS Gatekeeper warnt | Der Installer ist nicht signiert, siehe [RELEASE.md](RELEASE.md) |
+| Windows SmartScreen oder macOS Gatekeeper warnt | Der Installer ist nicht signiert. „Weitere Informationen“ → „Trotzdem ausführen“ (Windows) bzw. Rechtsklick → „Öffnen“ (macOS) |
 
 Nicht signierte Installer: Unter Windows „Weitere Informationen“ und „Trotzdem ausführen“. Unter macOS Rechtsklick auf die App und „Öffnen“, bei neueren Versionen unter Systemeinstellungen, „Datenschutz & Sicherheit“, „Dennoch öffnen“.

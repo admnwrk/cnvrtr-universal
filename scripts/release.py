@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lädt die Installer aus dist/ in ein Forgejo-Release hoch.
 
-  FORGEJO_TOKEN=… python3 scripts/release.py --repo chris/cnvrtr-universal --tag v0.1.0
+  FORGEJO_TOKEN=… python3 scripts/release.py --server https://git.example.org --repo BESITZER/REPO --tag v0.1.0
 Ohne --publish zeigt das Skript nur an, was es täte. Vorhandene Dateien gleichen Namens werden nicht überschrieben.
 """
 import argparse
@@ -34,8 +34,10 @@ def api(base: str, token: str, method: str, path: str, data=None, content_type="
 def main() -> None:
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     parser = argparse.ArgumentParser()
-    parser.add_argument("--server", default="https://git.example.org")
-    parser.add_argument("--repo", default="chris/cnvrtr-universal", help="BESITZER/REPO")
+    parser.add_argument("--server", default=os.environ.get("FORGEJO_SERVER"), required="FORGEJO_SERVER" not in os.environ,
+                        help="Forgejo-Adresse, z. B. https://git.example.org (oder FORGEJO_SERVER)")
+    parser.add_argument("--repo", default=os.environ.get("FORGEJO_REPO"), required="FORGEJO_REPO" not in os.environ,
+                        help="BESITZER/REPO (oder FORGEJO_REPO)")
     parser.add_argument("--tag", default=f"v{version}")
     parser.add_argument("--final", action="store_true", help="nicht als Vorabversion markieren")
     parser.add_argument("--publish", action="store_true", help="wirklich hochladen")
