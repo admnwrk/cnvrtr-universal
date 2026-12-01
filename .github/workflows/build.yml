@@ -1,0 +1,123 @@
+# Baut Cnvrtr Universal für Windows, macOS und Linux.
+# - Von Hand starten (Actions → Build → Run workflow): baut nur, die Installer liegen als Artefakte am Lauf.
+# - Tag v* pushen: baut und legt zusätzlich einen Release-Entwurf an. Veröffentlicht wird erst, wenn du ihn freigibst.
+# Anleitung: docs/GITHUB.md
+name: Build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_PYTHON: "3.13"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: macOS (Apple Silicon)
+            os: macos-latest
+          - name: Linux
+            # Ältere Basis, damit .deb und AppImage auch auf älteren Distributionen laufen
+            os: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tesseract und Systempakete (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file pkg-config patchelf xdg-utils \
+            libssl-dev libxdo-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev \
+            libayatana-appindicator3-dev tesseract-ocr
+
+      - name: Tesseract (macOS)
+        if: runner.os == 'macOS'
+        run: brew install tesseract
+
+      - name: Tesseract (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install tesseract -y --no-progress
+          & "$env:ProgramFiles\Tesseract-OCR\tesseract.exe" --version
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+
+      - name: Tauri CLI
+        uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Python-Abhängigkeiten
+        run: uv sync --all-groups --locked
+
+      - name: Tests Engine
+        run: uv run python tests/test_tables.py
+
+      - name: Tests Formatierung (nur macOS, braucht textutil)
+        if: runner.os == 'macOS'
+        run: uv run python tests/test_features.py
+
+      - name: Tests App
+        working-directory: app
+        run: cargo test --locked
+
+      - name: Bauen
+        run: uv run python scripts/build.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cnvrtr-${{ runner.os }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Release-Entwurf
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Entwurf anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          notes="docs/releases/$TAG.md"
+          [ -f "$notes" ] || notes=/dev/null
+          gh release create "$TAG" dist/* --draft --prerelease --title "Cnvrtr Universal ${TAG#v}" --notes-file "$notes"
