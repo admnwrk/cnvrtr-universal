@@ -57,7 +57,20 @@ jobs:
         shell: pwsh
         run: |
           choco install tesseract -y --no-progress
+          # Chocolatey trägt den Ordner nicht in den PATH ein; die Engine sucht dort.
+          "$env:ProgramFiles\Tesseract-OCR" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
           & "$env:ProgramFiles\Tesseract-OCR\tesseract.exe" --version
+
+      - name: Sprachdaten für die Tests
+        # Paketquellen liefern meist nur Englisch. build.py lädt für den Installer eigene Daten.
+        shell: bash
+        run: |
+          dir="$RUNNER_TEMP/tessdata"
+          mkdir -p "$dir"
+          for lang in deu eng osd; do
+            curl -fsSL -o "$dir/$lang.traineddata" "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$lang.traineddata"
+          done
+          echo "TESSDATA_PREFIX=$dir" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -89,7 +102,10 @@ jobs:
         run: cargo test --locked
 
       - name: Bauen
-        run: uv run python scripts/build.py
+        shell: bash
+        run: |
+          unset TESSDATA_PREFIX
+          uv run python scripts/build.py
 
       - uses: actions/upload-artifact@v4
         with:
