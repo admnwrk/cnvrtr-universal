@@ -47,6 +47,30 @@ def tessdata(target: Path) -> None:
     fetch("LICENSE", target / "LICENSE", CACHE)
 
 
+MACHO_MAGIC = {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"}
+
+
+def macho_files(root: Path) -> list[Path]:
+    """Alle ausführbaren Mach-O-Dateien unter ROOT, innerste zuerst (Reihenfolge fürs Signieren)."""
+    found = []
+    for path in root.rglob("*"):
+        if path.is_file() and not path.is_symlink():
+            with path.open("rb") as handle:
+                if handle.read(4) in MACHO_MAGIC:
+                    found.append(path)
+    return sorted(found, key=lambda p: len(p.parts), reverse=True)
+
+
+def sign_macos(files: list[Path]) -> None:
+    """Mit APPLE_SIGNING_IDENTITY: Developer ID, Hardened Runtime und Zeitstempel, wie es die
+    Notarisierung verlangt. Ohne: Ad-hoc-Signatur für lokale Builds."""
+    identity = os.environ.get("APPLE_SIGNING_IDENTITY")
+    options = ["--sign", identity, "--options", "runtime", "--timestamp"] if identity else ["--sign", "-"]
+    for item in files:
+        item.chmod(item.stat().st_mode | stat.S_IWUSR)
+        run("codesign", "--force", *options, item, capture_output=True)
+
+
 def macos_deps(binary: Path) -> list[str]:
     lines = output("otool", "-L", binary).splitlines()[1:]
     return [line.strip().split(" (")[0] for line in lines]
@@ -87,8 +111,7 @@ def bundle_macos(exe: Path, target: Path) -> list[str]:
                 origin[copy] = source.resolve()
                 queue.append(copy)
             run("install_name_tool", "-change", dep, prefix + name, current, capture_output=True)
-    for item in [main, *lib_dir.iterdir()]:
-        run("codesign", "--force", "--sign", "-", item, capture_output=True)
+    sign_macos([*lib_dir.iterdir(), main])
     return sorted(seen)
 
 
@@ -198,6 +221,20 @@ def main() -> None:
         # Von Abhängigkeiten angezogen, von der Engine nie importiert
         "--exclude-module", "yaml", "--exclude-module", "charset_normalizer", "--exclude-module", "certifi",
         "--paths", ROOT / "engine", ROOT / "engine" / "cnvrtr_core.py")
+
+    if SYSTEM == "Darwin":
+        step("Engine signieren" + (" mit Developer ID" if os.environ.get("APPLE_SIGNING_IDENTITY") else " (ad hoc)"))
+        # Tauri kopiert Ressourcen ohne Symlinks; ein Framework mit aufgelösten
+        # Links verliert seine Signatur. Darum die Python-Bibliothek als
+        # einzelne Datei ablegen und das Framework-Gerüst entfernen.
+        internal = STAGE / "cnvrtr_core" / "_internal"
+        lib = internal / "Python"
+        if lib.is_symlink():
+            real = lib.resolve()
+            lib.unlink()
+            shutil.copy2(real, lib)
+            shutil.rmtree(internal / "Python.framework")
+        sign_macos(macho_files(STAGE / "cnvrtr_core"))
 
     step("Lizenzen erfassen")
     licenses(native)

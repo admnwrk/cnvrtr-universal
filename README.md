@@ -6,8 +6,21 @@ Converts PDFs and images, including scans without a text layer, into editable do
 
 **Status: pre-release.** What changed in each version is listed in the [changelog](CHANGELOG.md).
 
-- **Download installers:** [Releases](https://github.com/admnwrk/cnvrtr-universal/releases)
 - **Build it yourself:** [docs/BUILD.md](docs/BUILD.md) (German)
+
+## Download
+
+These links always point to the newest release.
+
+| System | Installer |
+|---|---|
+| Windows 10/11 (x64) | [Setup (.exe)](https://github.com/admnwrk/cnvrtr-universal/releases/latest/download/Cnvrtr-Universal-Windows-x64-Setup.exe) · [MSI](https://github.com/admnwrk/cnvrtr-universal/releases/latest/download/Cnvrtr-Universal-Windows-x64.msi) |
+| Linux (x86_64) | [Debian/Ubuntu (.deb)](https://github.com/admnwrk/cnvrtr-universal/releases/latest/download/Cnvrtr-Universal-Linux-amd64.deb) · [AppImage](https://github.com/admnwrk/cnvrtr-universal/releases/latest/download/Cnvrtr-Universal-Linux-x86_64.AppImage) |
+| macOS (Apple Silicon) | [DMG](https://github.com/admnwrk/cnvrtr-universal/releases/latest/download/Cnvrtr-Universal-macOS-arm64.dmg), signed with a Developer ID and notarized by Apple |
+
+Checksums: [SHA256SUMS](https://github.com/admnwrk/cnvrtr-universal/releases/latest/download/SHA256SUMS) · older versions: [all releases](https://github.com/admnwrk/cnvrtr-universal/releases)
+
+**On a Mac, the native app is the better choice:** [Cnvrtr for macOS](https://adminwerk.com/programme/convrtr/) uses Apple's own text recognition (Vision), is smaller and fits better into macOS. The macOS build here is meant for people who already know Cnvrtr Universal from Windows or Linux and want the same app on their Mac. Supporter codes work in both.
 
 ## Features
 

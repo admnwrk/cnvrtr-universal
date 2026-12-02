@@ -1,6 +1,10 @@
 # Baut Cnvrtr Universal für Windows, macOS und Linux.
 # - Von Hand starten (Actions → Build → Run workflow): baut nur, die Installer liegen als Artefakte am Lauf.
 # - Tag v* pushen: baut und legt zusätzlich einen Release-Entwurf an. Veröffentlicht wird erst, wenn du ihn freigibst.
+#   Die Installer bekommen feste Namen ohne Version, damit .../releases/latest/download/<Name> immer gilt.
+# - macOS wird bei Tags mit der Developer ID signiert und notarisiert, sofern die Secrets gesetzt sind
+#   (APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_API_KEY_ID, APPLE_API_ISSUER, APPLE_API_KEY_P8).
+#   Fehlen sie, entsteht ein ad hoc signierter Build wie beim Start von Hand.
 # Actions sind auf Commit-IDs festgelegt; der Kommentar nennt die Version.
 name: Build
 
@@ -101,11 +105,61 @@ jobs:
         if: runner.os == 'macOS'
         run: uv run python tests/test_features.py
 
+      - name: Signatur vorbereiten (macOS, nur Tags)
+        if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ] || [ -z "$APPLE_API_KEY_P8" ]; then
+            echo "::warning::Keine Signatur-Secrets gesetzt, macOS-Build bleibt ad hoc signiert."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          umask 077
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application/ {print $2; exit}')"
+          [ -n "$identity" ] || { echo "::error::Kein Developer-ID-Zertifikat im .p12 gefunden."; exit 1; }
+          printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          {
+            echo "APPLE_SIGNING_IDENTITY=$identity"
+            echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8"
+            echo "SIGNING_KEYCHAIN=$keychain"
+          } >> "$GITHUB_ENV"
+
       - name: Bauen
         shell: bash
+        env:
+          # Tauri notarisiert, wenn APPLE_API_KEY_PATH (aus dem Schritt davor) und diese beiden gesetzt sind.
+          APPLE_API_KEY: ${{ runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_API_ISSUER || '' }}
         run: |
           unset TESSDATA_PREFIX
+          [ -n "$APPLE_API_KEY_PATH" ] || unset APPLE_API_KEY APPLE_API_ISSUER
           uv run python scripts/build.py
+
+      - name: Signatur prüfen (macOS)
+        if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''
+        run: |
+          app="app/target/release/bundle/macos/Cnvrtr Universal.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+          xcrun stapler validate "$app"
+
+      - name: Signatur aufräumen (macOS)
+        if: always() && runner.os == 'macOS' && env.SIGNING_KEYCHAIN != ''
+        run: |
+          security delete-keychain "$SIGNING_KEYCHAIN" || true
+          rm -f "$RUNNER_TEMP/AuthKey.p8"
 
       - name: Tests App
         # Erst nach dem Bauen: Tauri prüft beim Kompilieren, ob build/stage/ existiert.
@@ -134,11 +188,30 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Feste Dateinamen und Prüfsummen
+        # Ohne Versionsnummer, damit die Links in der README auf jedes neue Release zeigen.
+        working-directory: dist
+        run: |
+          rm -f ./*.sha256
+          rename() {
+            set -- $1 "$2"
+            [ "$#" -eq 2 ] && [ -f "$1" ] || { echo "::error::Erwartet genau eine Datei für $2"; exit 1; }
+            mv "$1" "$2"
+          }
+          rename "*-setup.exe" Cnvrtr-Universal-Windows-x64-Setup.exe
+          rename "*.msi" Cnvrtr-Universal-Windows-x64.msi
+          rename "*.deb" Cnvrtr-Universal-Linux-amd64.deb
+          rename "*.AppImage" Cnvrtr-Universal-Linux-x86_64.AppImage
+          rename "*.dmg" Cnvrtr-Universal-macOS-arm64.dmg
+          sha256sum Cnvrtr-Universal-* > SHA256SUMS
+          cat SHA256SUMS
+
       - name: Entwurf anlegen
+        # Kein --prerelease: .../releases/latest überspringt Vorabversionen, die Download-Links liefen sonst ins Leere.
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           notes="docs/releases/$TAG.md"
           [ -f "$notes" ] || notes=/dev/null
-          gh release create "$TAG" dist/* --draft --prerelease --title "Cnvrtr Universal ${TAG#v}" --notes-file "$notes"
+          gh release create "$TAG" dist/* --draft --title "Cnvrtr Universal ${TAG#v}" --notes-file "$notes"

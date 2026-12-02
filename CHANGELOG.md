@@ -2,6 +2,19 @@
 
 All notable changes to Cnvrtr Universal. Detailed release notes in German are in [docs/releases/](docs/releases/).
 
+## 0.4.4 – 2026-12-02
+
+### Added
+- Download links in both READMEs that always point to the newest release, with fixed file names and a `SHA256SUMS` file.
+- The macOS build is signed with a Developer ID and notarized by Apple, so it opens without a Gatekeeper warning.
+
+### Changed
+- On a Mac, the READMEs recommend the native Cnvrtr app; the macOS build here stays available for people who know Cnvrtr Universal from Windows or Linux.
+- Releases are no longer marked as pre-releases on GitHub, because the "latest" links skip those. The project status stays pre-release.
+
+### Fixed
+- The bundled Python library is stored as a single file instead of a framework, so its signature survives packaging.
+
 ## 0.4.3 – 2026-12-02
 
 ### Changed
