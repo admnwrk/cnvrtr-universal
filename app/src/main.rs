@@ -1,7 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::{Path, PathBuf};
+use std::collections::HashSet;
+use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -19,6 +20,81 @@ const LINKS: [(&str, &str); 4] = [
     ("email", "mailto:post@adminwerk.com"),
 ];
 const DOCUMENT_TYPES: [&str; 4] = ["docx", "rtf", "odt", "pdf"];
+const INPUT_TYPES: [&str; 7] = ["pdf", "png", "jpg", "jpeg", "tif", "tiff", "bmp"];
+const MAX_TEMP_BYTES: usize = 200 * 1024 * 1024;
+
+/// Ergebnisse dieses Programmlaufs: Nur sie darf die Oberfläche öffnen oder im Ordner zeigen.
+#[derive(Default)]
+struct Outputs(Mutex<HashSet<PathBuf>>);
+
+fn extension(path: &Path) -> String {
+    path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_lowercase()
+}
+
+/// Nur absolute, lokale Pfade ohne „..“. Netzwerkpfade würden unter Windows Anmeldedaten verraten.
+fn local_path(value: &Value, what: &str) -> Result<PathBuf, String> {
+    let text = value.as_str().ok_or(format!("{what}: Pfad fehlt"))?;
+    if text.starts_with("\\\\") || text.starts_with("//") {
+        return Err(format!("{what}: Netzwerkpfade sind nicht erlaubt"));
+    }
+    let path = PathBuf::from(text);
+    if !path.is_absolute() || path.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
+        return Err(format!("{what}: ungültiger Pfad"));
+    }
+    Ok(path)
+}
+
+fn target_file(value: &Value, allowed: &[&str]) -> Result<(), String> {
+    let path = local_path(value, "Ziel")?;
+    if !allowed.contains(&extension(&path).as_str()) {
+        return Err("Ziel: Dateityp nicht erlaubt".into());
+    }
+    if !path.parent().is_some_and(Path::is_dir) {
+        return Err("Ziel: Ordner nicht gefunden".into());
+    }
+    Ok(())
+}
+
+/// Prüft Aufträge der Oberfläche, bevor die Engine sie sieht. Auch bei einer Lücke in der
+/// Oberfläche lassen sich so nur Dokumente lesen und schreiben, keine beliebigen Dateien.
+fn check_request(request: &Value, side: bool) -> Result<(), String> {
+    let action = request.get("action").and_then(Value::as_str).unwrap_or("convert");
+    match (side, action) {
+        (true, "languages" | "download_language") => return Ok(()),
+        (false, "convert" | "merge") => {}
+        _ => return Err(format!("Aktion nicht erlaubt: {action}")),
+    }
+    let inputs = request.get("inputs").and_then(Value::as_array).filter(|a| !a.is_empty()).ok_or("Keine Eingaben")?;
+    let input_types: &[&str] = if action == "merge" { &["pdf"] } else { &INPUT_TYPES };
+    for input in inputs {
+        let path = local_path(input, "Eingabe")?;
+        if !input_types.contains(&extension(&path).as_str()) || !path.is_file() {
+            return Err(format!("Eingabe nicht erlaubt: {}", path.display()));
+        }
+    }
+    if action == "merge" {
+        return target_file(request.get("output").ok_or("Ziel fehlt")?, &["pdf"]);
+    }
+    let format = request.get("format").and_then(Value::as_str).unwrap_or("docx");
+    if !["docx", "rtf", "odt"].contains(&format) {
+        return Err(format!("Format nicht erlaubt: {format}"));
+    }
+    if let Some(output) = request.get("output").filter(|v| !v.is_null()) {
+        target_file(output, &[format])?;
+    }
+    if let Some(folder) = request.get("outputDir").filter(|v| !v.is_null()) {
+        if !local_path(folder, "Ordner")?.is_dir() {
+            return Err("Ordner nicht gefunden".into());
+        }
+    }
+    if let Some(template) = request.get("template").filter(|v| !v.is_null()) {
+        let path = local_path(template, "Vorlage")?;
+        if !["docx", "dotx"].contains(&extension(&path).as_str()) || !path.is_file() {
+            return Err("Vorlage nicht erlaubt".into());
+        }
+    }
+    Ok(())
+}
 
 /// Der laufende Auftrag, damit die Oberfläche ihn abbrechen kann.
 #[derive(Default)]
@@ -103,7 +179,7 @@ fn verify_supporter(code: &str) -> Option<String> {
 }
 
 fn verify_with(key: &[u8; 32], code: &str) -> Option<String> {
-    use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+    use ed25519_dalek::{Signature, VerifyingKey};
     let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
     let mut parts = code.trim().split('.');
     let (Some("CNV1"), Some(payload), Some(sig), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
@@ -113,7 +189,7 @@ fn verify_with(key: &[u8; 32], code: &str) -> Option<String> {
     let decode = |part: &str| b64.decode(part.trim_end_matches('=').replace('+', "-").replace('/', "_")).ok();
     let payload = decode(payload)?;
     let sig = Signature::from_slice(&decode(sig)?).ok()?;
-    VerifyingKey::from_bytes(key).ok()?.verify(&payload, &sig).ok()?;
+    VerifyingKey::from_bytes(key).ok()?.verify_strict(&payload, &sig).ok()?;
     let text = String::from_utf8(payload).ok()?;
     Some(text.split('|').next().unwrap_or(&text).to_string())
 }
@@ -146,9 +222,16 @@ fn new_temp(app: &AppHandle, extension: &str) -> Result<PathBuf, String> {
 
 #[tauri::command]
 async fn engine(app: AppHandle, request: Value) -> Result<Value, String> {
+    check_request(&request, false)?;
     tauri::async_runtime::spawn_blocking(move || {
         let job = app.state::<Job>();
-        run_engine(&app, Some(job.inner()), &request)
+        let result = run_engine(&app, Some(job.inner()), &request)?;
+        if let Some(paths) = result.get("outputs").and_then(Value::as_array) {
+            let state = app.state::<Outputs>();
+            let mut known = state.0.lock().unwrap();
+            known.extend(paths.iter().filter_map(Value::as_str).map(PathBuf::from));
+        }
+        Ok(result)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -157,6 +240,7 @@ async fn engine(app: AppHandle, request: Value) -> Result<Value, String> {
 /// Sprachpakete: unabhängig vom laufenden Umwandlungsauftrag.
 #[tauri::command]
 async fn engine_side(app: AppHandle, request: Value) -> Result<Value, String> {
+    check_request(&request, true)?;
     tauri::async_runtime::spawn_blocking(move || run_engine(&app, None, &request))
         .await
         .map_err(|e| e.to_string())?
@@ -213,6 +297,9 @@ fn write_temp_png(app: AppHandle, request: Request) -> Result<String, String> {
     let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
         return Err("Rohdaten erwartet".into());
     };
+    if data.len() > MAX_TEMP_BYTES {
+        return Err("Bild zu groß".into());
+    }
     let path = new_temp(&app, "png")?;
     std::fs::write(&path, data).map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().into_owned())
@@ -228,21 +315,26 @@ fn remove_temp(app: AppHandle, path: String) -> Result<(), String> {
     Ok(())
 }
 
-fn is_document(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| DOCUMENT_TYPES.contains(&e.to_lowercase().as_str()))
+/// Nur Dokumente, die die Engine in diesem Lauf erzeugt hat.
+fn known_document(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
+    let path = PathBuf::from(path);
+    let known = app.state::<Outputs>().0.lock().unwrap().contains(&path);
+    if !known || !DOCUMENT_TYPES.contains(&extension(&path).as_str()) {
+        return Err("Datei nicht erlaubt".into());
+    }
+    Ok(path)
 }
 
 #[tauri::command]
 fn open_document(app: AppHandle, path: String) -> Result<(), String> {
-    // Nur Dokumente: Der Aufruf startet das zugehörige Programm, er darf nichts Ausführbares öffnen.
-    if !is_document(Path::new(&path)) {
-        return Err("Dateityp nicht erlaubt".into());
-    }
-    app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
+    // Startet das zugehörige Programm: nur eigene Ergebnisse, nie etwas Ausführbares.
+    let path = known_document(&app, &path)?;
+    app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn reveal_document(app: AppHandle, path: String) -> Result<(), String> {
+    let path = known_document(&app, &path)?;
     app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
@@ -252,6 +344,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(Job::default())
         .manage(QuitGate::default())
+        .manage(Outputs::default())
         .invoke_handler(tauri::generate_handler![
             engine, engine_side, cancel, supporter, activate_supporter, open_link, quit_app, license_text,
             temp_path, write_temp_png, remove_temp, open_document, reveal_document
@@ -325,5 +418,33 @@ mod tests {
         assert!(verify_with(&public, &(code.clone() + ".x")).is_none());
         assert!(verify_with(&public, "").is_none());
         assert!(verify_supporter(&code).is_none(), "Testschlüssel darf nicht als echter gelten");
+    }
+
+    #[test]
+    fn requests_are_checked() {
+        let dir = std::env::temp_dir().join(format!("cnvrtr-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pdf = dir.join("in.pdf");
+        std::fs::write(&pdf, b"%PDF").unwrap();
+        let input = pdf.to_str().unwrap();
+        let out = |name: &str| dir.join(name).to_str().unwrap().to_string();
+        let ok = |r: Value, side: bool| check_request(&r, side).is_ok();
+
+        assert!(ok(json!({"inputs": [input], "output": out("a.docx")}), false));
+        assert!(ok(json!({"inputs": [input], "outputDir": dir.to_str().unwrap(), "format": "odt"}), false));
+        assert!(ok(json!({"action": "merge", "inputs": [input], "output": out("m.pdf")}), false));
+        assert!(ok(json!({"action": "languages"}), true));
+        // Falsche Endung, fremde Aktion, relative Pfade, „..“, Netzwerkpfad, fehlende Eingabe
+        assert!(!ok(json!({"inputs": [input], "output": out(".bashrc")}), false));
+        assert!(!ok(json!({"inputs": [input], "output": out("a.rtf"), "format": "docx"}), false));
+        assert!(!ok(json!({"action": "merge", "inputs": [input], "output": out("m.docx")}), false));
+        assert!(!ok(json!({"action": "download_language"}), false));
+        assert!(!ok(json!({"action": "merge", "inputs": [input], "output": out("m.pdf")}), true));
+        assert!(!ok(json!({"inputs": ["in.pdf"], "output": out("a.docx")}), false));
+        assert!(!ok(json!({"inputs": [input], "output": format!("{}/../a.docx", dir.display())}), false));
+        assert!(!ok(json!({"inputs": [input], "output": "//server/share/a.docx"}), false));
+        assert!(!ok(json!({"inputs": [out("fehlt.pdf")], "output": out("a.docx")}), false));
+        assert!(!ok(json!({"inputs": [input], "template": input}), false));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

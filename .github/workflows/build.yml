@@ -1,7 +1,7 @@
 # Baut Cnvrtr Universal für Windows, macOS und Linux.
 # - Von Hand starten (Actions → Build → Run workflow): baut nur, die Installer liegen als Artefakte am Lauf.
 # - Tag v* pushen: baut und legt zusätzlich einen Release-Entwurf an. Veröffentlicht wird erst, wenn du ihn freigibst.
-# Anleitung: docs/GITHUB.md
+# Actions sind auf Commit-IDs festgelegt; der Kommentar nennt die Version.
 name: Build
 
 on:
@@ -38,7 +38,7 @@ jobs:
             os: ubuntu-22.04
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Tesseract und Systempakete (Linux)
         if: runner.os == 'Linux'
@@ -63,31 +63,30 @@ jobs:
           "$env:ProgramFiles\Tesseract-OCR" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
           & "$env:ProgramFiles\Tesseract-OCR\tesseract.exe" --version
 
-      - name: Sprachdaten für die Tests
-        # Paketquellen liefern meist nur Englisch. build.py lädt für den Installer eigene Daten.
-        shell: bash
-        run: |
-          dir="$RUNNER_TEMP/tessdata"
-          mkdir -p "$dir"
-          for lang in deu eng osd; do
-            curl -fsSL -o "$dir/$lang.traineddata" "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$lang.traineddata"
-          done
-          echo "TESSDATA_PREFIX=$dir" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: app
 
       - name: Tauri CLI
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: tauri-cli@2
 
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           enable-cache: true
+
+      - name: Sprachdaten für die Tests
+        # Paketquellen liefern meist nur Englisch. Geladen wird mit SHA-256-Prüfung.
+        shell: bash
+        run: |
+          dir="$RUNNER_TEMP/tessdata"
+          uv run --no-project python scripts/tessdata.py "$dir" deu eng osd
+          echo "TESSDATA_PREFIX=$dir" >> "$GITHUB_ENV"
 
       - name: Python-Abhängigkeiten
         run: uv sync --all-groups --locked
@@ -110,7 +109,7 @@ jobs:
         working-directory: app
         run: cargo test --locked
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cnvrtr-${{ runner.os }}
           path: dist/*
@@ -125,9 +124,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true

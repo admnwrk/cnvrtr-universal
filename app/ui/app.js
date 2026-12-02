@@ -211,7 +211,7 @@ function showTab(tab) {
 function errorText(error) {
   try {
     const data = JSON.parse(error);
-    const known = { no_content: "errNoContent", unsupported: "errUnsupported", merge_only_pdf: "errMergeOnlyPdf" }[data.code];
+    const known = { no_content: "errNoContent", unsupported: "errUnsupported", merge_only_pdf: "errMergeOnlyPdf", too_large: "errTooLarge", checksum: "errChecksum" }[data.code];
     return known ? t(known) : data.error;
   } catch {
     return String(error);

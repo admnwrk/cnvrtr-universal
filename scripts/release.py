@@ -42,6 +42,8 @@ def main() -> None:
     parser.add_argument("--final", action="store_true", help="nicht als Vorabversion markieren")
     parser.add_argument("--publish", action="store_true", help="wirklich hochladen")
     args = parser.parse_args()
+    if not args.server.startswith("https://"):
+        sys.exit("--server muss mit https:// beginnen, sonst ginge der Token unverschlüsselt über das Netz.")
 
     # Nur Installer der Version dieses Tags, auch wenn dist/ ältere enthält.
     wanted = args.tag.removeprefix("v")

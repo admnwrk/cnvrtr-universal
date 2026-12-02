@@ -145,6 +145,19 @@ def main() -> int:
         except core.EngineError as exc:
             check("Leeres Bild meldet Fehler", exc.code == "no_content" and not (tmp / "foto.docx").exists(), exc)
 
+        # Härtung: ungültige Sprachangabe, falsches Ziel beim Zusammenführen, zu großes Bild
+        for label, call in [
+            ("Sprachangabe geprüft", lambda: core.convert(pdf, tmp / "x.docx", "../../etc")),
+            ("PDF-Ziel erzwungen", lambda: core.merge_pdfs({"inputs": [str(pdf)], "output": str(tmp / "x.txt")})),
+            ("Riesiges Bild abgelehnt", lambda: (Image.new("1", (12000, 11000)).save(tmp / "gross.png"),
+                                                 core.convert(tmp / "gross.png", tmp / "gross.docx", "deu"))),
+        ]:
+            try:
+                call()
+                check(label, False, "kein Fehler")
+            except core.EngineError:
+                check(label, not (tmp / "x.txt").exists())
+
     print(f"\n{len(FAILED)} Fehler" if FAILED else "\nAlles bestanden")
     return 1 if FAILED else 0
 

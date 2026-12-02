@@ -13,7 +13,6 @@ import stat
 import subprocess
 import sys
 import tomllib
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,9 +21,10 @@ STAGE = BUILD / "stage"
 CACHE = BUILD / "cache"
 DIST = ROOT / "dist"
 LANGS = ["deu", "eng", "fra", "spa", "ita", "osd"]
-TESSDATA_TAG = "4.1.0"
-TESSDATA_URL = f"https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/{TESSDATA_TAG}/"
 SYSTEM = platform.system()
+
+sys.path.insert(0, str(ROOT / "scripts"))
+from tessdata import fetch  # noqa: E402  Download mit SHA-256-Prüfung
 
 
 def step(message: str) -> None:
@@ -39,25 +39,11 @@ def output(*cmd) -> str:
     return run(*cmd, capture_output=True, text=True).stdout
 
 
-def download(url: str, target: Path) -> None:
-    if target.exists():
-        return
-    print(f"    {url}")
-    part = target.with_suffix(target.suffix + ".part")
-    with urllib.request.urlopen(url, timeout=120) as response, part.open("wb") as handle:
-        shutil.copyfileobj(response, handle)
-    part.replace(target)
-
-
 def tessdata(target: Path) -> None:
     target.mkdir(parents=True)
-    CACHE.mkdir(parents=True, exist_ok=True)
     for lang in LANGS:
-        name = f"{lang}.traineddata"
-        download(TESSDATA_URL + name, CACHE / name)
-        shutil.copy2(CACHE / name, target / name)
-    download(TESSDATA_URL + "LICENSE", CACHE / "tessdata_LICENSE")
-    shutil.copy2(CACHE / "tessdata_LICENSE", target / "LICENSE")
+        fetch(f"{lang}.traineddata", target / f"{lang}.traineddata", CACHE)
+    fetch("LICENSE", target / "LICENSE", CACHE)
 
 
 def macos_deps(binary: Path) -> list[str]:

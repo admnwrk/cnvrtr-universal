@@ -8,6 +8,7 @@ Auf stdout steht je Zeile ein JSON-Objekt: Fortschritt mit "event", zuletzt das 
 import argparse
 import csv
 import ctypes
+import hashlib
 import io
 import json
 import os
@@ -18,6 +19,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import warnings
 from collections import defaultdict
 from pathlib import Path
 
@@ -28,13 +30,20 @@ from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
 
 import layout
 import writers
+from tessdata_sums import SHA256 as TESSDATA_SHA256, URL as TESSDATA_URL
 from tables import Word, deskew, detect_tables, detect_vector_tables, erase_lines, place_words
 
 IS_WINDOWS = os.name == "nt"
 MIN_TEXT_CHARS = 20
 IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
 DOWNLOADABLE = {"por", "nld", "pol", "tur", "rus", "jpn", "chi_sim"}
-TESSDATA_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/"
+LANG_RE = re.compile(r"[a-z_]{3,8}(\+[a-z_]{3,8}){0,5}")
+# Grenzen gegen präparierte Dateien, die Speicher oder Rechenzeit sprengen sollen
+MAX_PIXELS = 120_000_000      # je Seite bzw. Bild, etwa A0 bei 300 dpi
+MAX_PAGES = 1000              # je Datei
+DPI_RANGE = (72, 600)
+Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+warnings.simplefilter("error", Image.DecompressionBombWarning)
 
 
 class EngineError(Exception):
@@ -77,7 +86,8 @@ def find_tesseract(lang: str = "") -> tuple[str, dict]:
                     shutil.copy2(source, extra / source.name)
             env["TESSDATA_PREFIX"] = str(extra)
         return str(base / "bin" / exe), env
-    found = shutil.which("tesseract")
+    # Im fertigen Build nur die mitgelieferte Kopie: Ein fremdes tesseract im PATH darf nicht starten.
+    found = None if getattr(sys, "frozen", False) else shutil.which("tesseract")
     if not found:
         raise EngineError("Tesseract nicht gefunden")
     if codes and all((extra / f"{code}.traineddata").exists() for code in codes):
@@ -249,6 +259,8 @@ def extract(src: Path, lang: str, dpi: int, progress=lambda *a: None) -> tuple[l
         document = pdfium.PdfDocument(src)
         total = len(document)
         detected = None
+        if total > MAX_PAGES:
+            raise EngineError(f"Zu viele Seiten: {src.name} ({total}, höchstens {MAX_PAGES})", "too_large")
         for number, page in enumerate(document, 1):
             if detected is None:
                 detected = detect_format(*page.get_size())
@@ -260,18 +272,29 @@ def extract(src: Path, lang: str, dpi: int, progress=lambda *a: None) -> tuple[l
                 pages.append(layout.Page(number, layout.page_items(raw_items, keep_order=True), False))
             else:
                 progress("ocr", number, total)
-                image = page.render(scale=dpi / 72).to_pil().convert("RGB")
+                width, height = page.get_size()
+                # Riesige Seitenmaße werden heruntergerechnet statt den Speicher zu füllen
+                scale = min(dpi / 72, (MAX_PIXELS / max(width * height, 1)) ** 0.5)
+                image = page.render(scale=scale).to_pil().convert("RGB")
                 pages.append(layout.Page(number, scan_items(image, lang, dpi), True))
     elif suffix in IMAGE_TYPES:
         try:
             with Image.open(src) as image:
-                frames = [ImageOps.exif_transpose(f).convert("RGB") for f in ImageSequence.Iterator(image)]
-        except UnidentifiedImageError:
-            raise EngineError(f"Bild nicht lesbar: {src.name}", "unsupported") from None
-        detected = detect_format(frames[0].width / 150 * 72, frames[0].height / 150 * 72)
-        for number, frame in enumerate(frames, 1):
-            progress("ocr", number, len(frames))
-            pages.append(layout.Page(number, scan_items(frame, lang), True))
+                count = getattr(image, "n_frames", 1)
+                if count > MAX_PAGES:
+                    raise EngineError(f"Zu viele Seiten: {src.name} ({count}, höchstens {MAX_PAGES})", "too_large")
+                detected = None
+                # Seite für Seite, damit nie alle Seiten gleichzeitig im Speicher liegen
+                for number, raw_frame in enumerate(ImageSequence.Iterator(image), 1):
+                    if raw_frame.width * raw_frame.height > MAX_PIXELS:
+                        raise EngineError(f"Bild zu groß: {src.name}", "too_large")
+                    frame = ImageOps.exif_transpose(raw_frame).convert("RGB")
+                    if detected is None:
+                        detected = detect_format(frame.width / 150 * 72, frame.height / 150 * 72)
+                    progress("ocr", number, count)
+                    pages.append(layout.Page(number, scan_items(frame, lang), True))
+        except (UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+            raise EngineError(f"Bild nicht lesbar oder zu groß: {src.name}", "unsupported") from None
     else:
         raise EngineError(f"Dateityp nicht unterstützt: {src.name}", "unsupported")
     layout.reconcile_section_markers(pages)
@@ -303,13 +326,17 @@ def convert_request(request: dict, notify=lambda **e: None) -> dict:
     if fmt not in ("docx", "rtf", "odt"):
         raise EngineError(f"Ausgabeformat nicht unterstützt: {fmt}")
     lang = request.get("lang") or "deu+eng"
-    dpi = int(request.get("dpi") or 300)
+    if not LANG_RE.fullmatch(lang):
+        raise EngineError(f"Ungültige Sprachangabe: {lang}")
+    dpi = min(max(int(request.get("dpi") or 300), DPI_RANGE[0]), DPI_RANGE[1])
     merged = request.get("mode") == "merged"
     output = Path(request["output"]) if request.get("output") else None
     folder = Path(request["outputDir"]) if request.get("outputDir") else None
     if len(inputs) > 1 and output and not merged:
         raise EngineError("Mehrere Dateien einzeln brauchen einen Ausgabeordner")
     template = request.get("template") if fmt == "docx" else None
+    if template and Path(template).suffix.lower() not in (".docx", ".dotx"):
+        raise EngineError("Vorlage muss .docx oder .dotx sein")
     warnings: list[str] = []
     outputs: list[str] = []
     stats = {"pages": 0, "ocrPages": 0, "lines": 0, "tables": 0}
@@ -371,6 +398,8 @@ def merge_pdfs(request: dict) -> dict:
         target.import_pages(source, index=pages)
         pages += len(source)
     output = Path(request["output"])
+    if output.suffix.lower() != ".pdf":
+        raise EngineError("Ziel muss eine PDF-Datei sein")
     part = output.with_name(output.name + ".part")
     try:
         target.save(part)
@@ -391,8 +420,9 @@ def download_language(request: dict) -> dict:
     try:
         with urllib.request.urlopen(TESSDATA_URL + target.name, timeout=300, context=context) as response, part.open("wb") as handle:
             shutil.copyfileobj(response, handle)
-        if part.stat().st_size < 100_000:
-            raise EngineError("Download unvollständig")
+        digest = hashlib.sha256(part.read_bytes()).hexdigest()
+        if digest != TESSDATA_SHA256.get(target.name):
+            raise EngineError("Download beschädigt oder verändert (Prüfsumme falsch)", "checksum")
         part.replace(target)
     finally:
         part.unlink(missing_ok=True)

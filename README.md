@@ -2,7 +2,7 @@
 
 Wandelt PDFs und Bilder, auch Scans ohne Textebene, in bearbeitbare Dokumente um (DOCX, RTF, ODT). Gebaut für Windows, macOS und Linux. Die Umwandlung läuft lokal; nur das Laden weiterer Sprachen nutzt das Netz. Eine KI-Anbindung gibt es bewusst nicht.
 
-**Status: Vorabversion.** Unterschiede zur Mac-App und offene Prüfungen stehen in [docs/releases/v0.4.1.md](docs/releases/v0.4.1.md).
+**Status: Vorabversion.** Unterschiede zur Mac-App und offene Prüfungen stehen in [docs/releases/v0.4.2.md](docs/releases/v0.4.2.md).
 
 - **Installer laden:** [Releases](https://github.com/admnwrk/cnvrtr-universal/releases)
 - **Selbst bauen:** [docs/BUILD.md](docs/BUILD.md)
