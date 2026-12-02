@@ -101,6 +101,9 @@ jobs:
       - name: Tests Umlaute
         run: uv run python tests/test_umlauts.py
 
+      - name: Tests Vorlagen und Schriften
+        run: uv run python tests/test_templates.py
+
       - name: Tests Formatierung (nur macOS, braucht textutil)
         if: runner.os == 'macOS'
         run: uv run python tests/test_features.py

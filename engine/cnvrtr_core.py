@@ -36,7 +36,10 @@ from tables import Word, deskew, detect_tables, detect_vector_tables, erase_line
 IS_WINDOWS = os.name == "nt"
 MIN_TEXT_CHARS = 20
 IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
-DOWNLOADABLE = {"por", "nld", "pol", "tur", "rus", "jpn", "chi_sim"}
+DOWNLOADABLE = {
+    "por", "nld", "pol", "tur", "rus", "jpn", "chi_sim",
+    "ces", "slk", "dan", "swe", "nor", "fin", "hun", "ron", "hrv", "slv", "cat", "ukr", "bul", "ell", "lit", "lav", "est", "vie", "kor", "chi_tra",
+}
 LANG_RE = re.compile(r"[a-z_]{3,8}(\+[a-z_]{3,8}){0,5}")
 # Grenzen gegen präparierte Dateien, die Speicher oder Rechenzeit sprengen sollen
 MAX_PIXELS = 120_000_000      # je Seite bzw. Bild, etwa A0 bei 300 dpi
@@ -363,7 +366,7 @@ def convert_request(request: dict, notify=lambda **e: None) -> dict:
         if not any(page.items for page in pages):
             raise EngineError("Kein Text erkannt", "no_content")
         notify(event="progress", stage="build", page=1, total=1, file=dst.name, fileIndex=1, fileCount=1)
-        warnings.extend(writers.write(pages, dst, fmt, _resolve_size(request, detected), request.get("typography"), template))
+        warnings.extend(writers.write(pages, dst, fmt, _resolve_size(request, detected), _clean_typography(request.get("typography")), template))
         outputs.append(str(dst))
 
     for index, src in enumerate(inputs):
@@ -407,6 +410,29 @@ def merge_pdfs(request: dict) -> dict:
     finally:
         part.unlink(missing_ok=True)
     return {"ok": True, "output": str(output), "outputs": [str(output)], "pages": pages, "warnings": []}
+
+
+FONT_NAME_BAD = re.compile(r"[\x00-\x1f\x7f;{}\\]")
+
+
+def _clean_typography(raw) -> dict:
+    """Schriftangaben aus der Oberfläche prüfen: Name ohne Steuerzeichen und ohne Zeichen,
+    die RTF-Schrifttabellen aufbrechen; Größe 6–48 pt; fett nur als Wahrheitswert."""
+    base = writers.preset("sans")
+    if not isinstance(raw, dict):
+        return base
+    for key, default in base.items():
+        style = raw.get(key)
+        if not isinstance(style, dict):
+            continue
+        name = FONT_NAME_BAD.sub("", str(style.get("fontName") or "")).strip()[:100]
+        try:
+            size = min(max(float(style.get("fontSize")), 6.0), 48.0)
+        except (TypeError, ValueError):
+            size = default["fontSize"]
+        base[key] = {"fontName": name or default["fontName"], "fontSize": size,
+                     "bold": style.get("bold") is True}
+    return base
 
 
 def download_language(request: dict) -> dict:

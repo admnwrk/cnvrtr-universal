@@ -286,6 +286,37 @@ fn license_text() -> &'static str {
     include_str!("../../LICENSE")
 }
 
+/// Namen der installierten Schriftfamilien für die Auswahl in den Einstellungen.
+/// Gibt nur Namen zurück, keine Pfade; die DOCX speichert ebenfalls nur den Namen.
+#[tauri::command]
+async fn system_fonts() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(installed_fonts)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+fn installed_fonts() -> Vec<String> {
+    {
+        let mut db = fontdb::Database::new();
+        db.load_system_fonts();
+        let mut names: Vec<String> = db
+            .faces()
+            .filter_map(|face| {
+                face.families
+                    .iter()
+                    .find(|(_, lang)| *lang == fontdb::Language::English_UnitedStates)
+                    .or_else(|| face.families.first())
+                    .map(|(name, _)| name.trim().to_string())
+            })
+            // Mit Punkt beginnende Namen sind interne Systemschriften (macOS)
+            .filter(|name| !name.is_empty() && !name.starts_with('.') && name.len() <= 100)
+            .collect();
+        names.sort_by_key(|name| name.to_lowercase());
+        names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        names
+    }
+}
+
 #[tauri::command]
 fn temp_path(app: AppHandle, extension: String) -> Result<String, String> {
     Ok(new_temp(&app, &extension)?.to_string_lossy().into_owned())
@@ -346,6 +377,7 @@ fn main() {
         .manage(QuitGate::default())
         .manage(Outputs::default())
         .invoke_handler(tauri::generate_handler![
+            system_fonts,
             engine, engine_side, cancel, supporter, activate_supporter, open_link, quit_app, license_text,
             temp_path, write_temp_png, remove_temp, open_document, reveal_document
         ])
@@ -418,6 +450,14 @@ mod tests {
         assert!(verify_with(&public, &(code.clone() + ".x")).is_none());
         assert!(verify_with(&public, "").is_none());
         assert!(verify_supporter(&code).is_none(), "Testschlüssel darf nicht als echter gelten");
+    }
+
+    #[test]
+    fn system_fonts_are_listed() {
+        let names = installed_fonts();
+        assert!(!names.is_empty(), "keine Schriften gefunden");
+        assert!(names.iter().all(|n| !n.starts_with('.')));
+        assert!(names.windows(2).all(|w| w[0].to_lowercase() <= w[1].to_lowercase()));
     }
 
     #[test]

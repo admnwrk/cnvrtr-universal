@@ -31,15 +31,33 @@ Prüfsummen: [SHA256SUMS](https://github.com/admnwrk/cnvrtr-universal/releases/l
 - Tabellen mit sichtbaren Linien werden zu echten Tabellen, auch mit verbundenen Zellen
 - Laufende Kopfzeilen und Seitenzahlen werden entfernt, Zeilen zu Absätzen zusammengefügt
 - Stapelverarbeitung, mehrere Dateien zu einem Dokument, PDFs zusammenführen
-- Seitenformat automatisch erkannt oder von Hand gewählt, Word-Vorlagen (.docx/.dotx) für Formatvorlagen
+- **Direkt ins Firmen-CI:** Word-Vorlage (.dotx/.docx) der Firma laden, und jede Umwandlung kommt mit deren Schriften, Farben, Überschriften, Rändern, Briefkopf und Fußzeile heraus (siehe unten)
+- Seitenformat automatisch erkannt oder von Hand gewählt; jede auf dem Rechner installierte Schrift ist wählbar
 - Oberfläche auf Deutsch, Englisch, Französisch, Spanisch und Italienisch
+
+## Word-Vorlagen: direkt ins Firmen-CI
+
+Unter **Einstellungen → Text → Word-Vorlage** wählst Du eine `.dotx` oder `.docx`, etwa die Briefvorlage Deiner Firma. Ab dann kommt jede DOCX in diesem Aussehen heraus:
+
+- **Aus der Vorlage übernommen:** die Formatvorlagen *Standard* und *Überschrift 1–6* (Schrift, Größe, Farbe, Abstände), Seitenränder, Kopf- und Fußzeile samt Logo sowie die Tabellenformatvorlage *Tabellenraster*, falls vorhanden
+- **Entfernt:** Beispieltext im Textbereich der Vorlage
+- **Weiter aus der Quelle:** das Seitenformat (automatisch erkannt oder von Hand gewählt) sowie fett, kursiv und unterstrichen je Wort
+
+Die Vorlage gilt nur für DOCX; RTF und ODT nutzen die Schriftangaben darunter.
+
+## Schriften
+
+Unter **Einstellungen → Text → Schriften** legst Du Schrift, Größe und Fettdruck je Ebene fest (Überschrift 1–6, Fließtext, kleiner Text). Die Liste bietet alle auf Deinem Rechner installierten Schriften an, Du kannst aber auch jeden anderen Namen eintippen.
+
+- Ein Dokument speichert nur den **Namen** einer Schrift, nicht die Schrift selbst. Wer es öffnet, sieht sie nur, wenn sie auch bei ihm installiert ist; sonst setzt Word oder LibreOffice eine ähnliche ein.
+- Ist eine Word-Vorlage aktiv, sind diese Angaben ausgegraut: Dann bestimmen die Formatvorlagen der Vorlage. Sie gelten wieder für RTF und ODT oder sobald die Vorlage entfernt ist.
 
 ## Sprachen der Texterkennung
 
 | | Sprachen |
 |---|---|
 | **Mitgeliefert** (funktionieren ohne Internet) | Deutsch, Englisch, Französisch, Spanisch, Italienisch |
-| **Nachladbar** unter Einstellungen → Text | Portugiesisch, Niederländisch, Polnisch, Türkisch, Russisch, Japanisch, Chinesisch (vereinfacht) |
+| **Nachladbar** unter Einstellungen → Text | Portugiesisch, Niederländisch, Polnisch, Tschechisch, Slowakisch, Ungarisch, Rumänisch, Kroatisch, Slowenisch, Bulgarisch, Ukrainisch, Russisch, Griechisch, Dänisch, Schwedisch, Norwegisch, Finnisch, Estnisch, Lettisch, Litauisch, Katalanisch, Türkisch, Vietnamesisch, Japanisch, Koreanisch, Chinesisch (vereinfacht und traditionell) |
 
 Nachgeladene Sprachdateien kommen aus dem Repository [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) (Tag 4.1.0). Jede Datei wird vor der Nutzung gegen eine feste SHA-256-Prüfsumme geprüft; passt sie nicht, wird sie verworfen.
 
@@ -51,7 +69,7 @@ Nachgeladene Sprachdateien kommen aus dem Repository [tessdata_fast](https://git
 | `app/` | Tauri-Oberfläche |
 | `setup/` | Einrichtung der Build-Tools je System |
 | `scripts/` | Build und Release |
-| `tests/` | Tests für Layout, Tabellen, Umlaute und Härtung |
+| `tests/` | Tests für Layout, Tabellen, Umlaute, Vorlagen und Härtung |
 
 ## Lizenz
 

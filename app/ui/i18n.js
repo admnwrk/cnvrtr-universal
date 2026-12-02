@@ -77,6 +77,8 @@ remove|Entfernen|Remove|Retirer|Quitar|Rimuovi
 save|Speichern|Save|Enregistrer|Guardar|Salva
 typography|Schriften|Fonts|Polices|Fuentes|Caratteri
 presetSans|Serifenlos|Sans-serif|Sans empattement|Sin serifa|Senza grazie
+fontsHint|Gilt ohne Word-Vorlage, für DOCX, RTF und ODT. Im Dokument steht nur der Name der Schrift: Wer es öffnet, sieht sie nur, wenn sie auch bei ihm installiert ist, sonst setzt Word eine ähnliche ein. Die Liste zeigt die Schriften auf diesem Rechner, Du kannst aber jeden Namen eintippen.|Applies without a Word template, to DOCX, RTF and ODT. The document only stores the font’s name: whoever opens it sees the font only if it is installed on their computer too, otherwise Word uses a similar one. The list shows the fonts on this computer, but you can type any name.|S’applique sans modèle Word, aux formats DOCX, RTF et ODT. Le document ne contient que le nom de la police : celui qui l’ouvre ne la voit que si elle est aussi installée chez lui, sinon Word en utilise une similaire. La liste montre les polices de cet ordinateur, mais vous pouvez saisir n’importe quel nom.|Se aplica sin plantilla de Word, a DOCX, RTF y ODT. El documento solo guarda el nombre de la fuente: quien lo abra solo la verá si también la tiene instalada; si no, Word usa una parecida. La lista muestra las fuentes de este equipo, pero puede escribir cualquier nombre.|Vale senza modello Word, per DOCX, RTF e ODT. Il documento memorizza solo il nome del carattere: chi lo apre lo vede solo se è installato anche sul suo computer, altrimenti Word ne usa uno simile. L’elenco mostra i caratteri di questo computer, ma puoi digitare qualsiasi nome.
+fontsTemplated|Eine Word-Vorlage ist aktiv. Schriften, Größen und Fettdruck kommen jetzt aus ihren Formatvorlagen. Die Angaben hier gelten erst wieder ohne Vorlage oder beim Speichern als RTF und ODT.|A Word template is active. Fonts, sizes and bold now come from its styles. The settings here apply again without a template or when saving as RTF and ODT.|Un modèle Word est actif. Polices, tailles et gras proviennent désormais de ses styles. Les réglages ici s’appliquent de nouveau sans modèle ou en RTF et ODT.|Hay una plantilla de Word activa. Fuentes, tamaños y negrita vienen ahora de sus estilos. Estos ajustes vuelven a aplicarse sin plantilla o al guardar como RTF y ODT.|È attivo un modello Word. Caratteri, dimensioni e grassetto vengono ora dai suoi stili. Queste impostazioni valgono di nuovo senza modello o salvando in RTF e ODT.
 presetSerif|Serif|Serif|Avec empattement|Con serifa|Con grazie
 font|Schrift|Font|Police|Fuente|Carattere
 size|Größe|Size|Taille|Tamaño|Dimensione
@@ -101,6 +103,26 @@ lang_tur|Türkisch|Turkish|Turc|Turco|Turco
 lang_rus|Russisch|Russian|Russe|Ruso|Russo
 lang_jpn|Japanisch|Japanese|Japonais|Japonés|Giapponese
 lang_chi_sim|Chinesisch (vereinfacht)|Chinese (simplified)|Chinois (simplifié)|Chino (simplificado)|Cinese (semplificato)
+lang_ces|Tschechisch|Czech|Tchèque|Checo|Ceco
+lang_slk|Slowakisch|Slovak|Slovaque|Eslovaco|Slovacco
+lang_dan|Dänisch|Danish|Danois|Danés|Danese
+lang_swe|Schwedisch|Swedish|Suédois|Sueco|Svedese
+lang_nor|Norwegisch|Norwegian|Norvégien|Noruego|Norvegese
+lang_fin|Finnisch|Finnish|Finnois|Finés|Finlandese
+lang_hun|Ungarisch|Hungarian|Hongrois|Húngaro|Ungherese
+lang_ron|Rumänisch|Romanian|Roumain|Rumano|Rumeno
+lang_hrv|Kroatisch|Croatian|Croate|Croata|Croato
+lang_slv|Slowenisch|Slovenian|Slovène|Esloveno|Sloveno
+lang_cat|Katalanisch|Catalan|Catalan|Catalán|Catalano
+lang_ukr|Ukrainisch|Ukrainian|Ukrainien|Ucraniano|Ucraino
+lang_bul|Bulgarisch|Bulgarian|Bulgare|Búlgaro|Bulgaro
+lang_ell|Griechisch|Greek|Grec|Griego|Greco
+lang_lit|Litauisch|Lithuanian|Lituanien|Lituano|Lituano
+lang_lav|Lettisch|Latvian|Letton|Letón|Lettone
+lang_est|Estnisch|Estonian|Estonien|Estonio|Estone
+lang_vie|Vietnamesisch|Vietnamese|Vietnamien|Vietnamita|Vietnamita
+lang_kor|Koreanisch|Korean|Coréen|Coreano|Coreano
+lang_chi_tra|Chinesisch (traditionell)|Chinese (traditional)|Chinois (traditionnel)|Chino (tradicional)|Cinese (tradizionale)
 tabSupport|Unterstützen|Support|Soutenir|Apoyar|Sostieni
 supportTitle|Cnvrtr unterstützen|Support Cnvrtr|Soutenir Cnvrtr|Apoyar Cnvrtr|Sostieni Cnvrtr
 supportText|Cnvrtr ist kostenlos und ohne Werbung. Mit einer Spende hilfst Du, es weiterzuentwickeln.|Cnvrtr is free and ad-free. A donation helps keep it going.|Cnvrtr est gratuit et sans publicité. Un don aide à le faire évoluer.|Cnvrtr es gratuito y sin anuncios. Una donación ayuda a seguir desarrollándolo.|Cnvrtr è gratuito e senza pubblicità. Una donazione aiuta a svilupparlo.

@@ -30,15 +30,33 @@ Checksums: [SHA256SUMS](https://github.com/admnwrk/cnvrtr-universal/releases/lat
 - Tables with visible lines become real tables, including merged cells
 - Running headers and page numbers are removed, lines are joined into paragraphs
 - Batch conversion, merging several files into one document, merging PDFs
-- Page size detected automatically or set by hand, Word templates (.docx/.dotx) for styles
+- **Straight into your corporate design:** load your company's Word template (.dotx/.docx) and every conversion comes out with its fonts, colours, heading styles, margins, letterhead and footer (see below)
+- Page size detected automatically or set by hand; any font installed on your computer can be chosen
 - User interface in German, English, French, Spanish and Italian
+
+## Word templates: straight into your corporate design
+
+Under **Settings → Text → Word template** you choose a `.dotx` or `.docx`, for example your company's letter template. From then on, every DOCX comes out in that look:
+
+- **Taken from the template:** the styles *Normal* and *Heading 1–6* (font, size, colour, spacing), margins, header and footer including logo, and the table style *Table Grid* if it exists
+- **Removed:** any sample text in the template's body
+- **Still from the source:** the page size (detected automatically or set by hand), and bold, italic and underline per word
+
+The template applies to DOCX only; RTF and ODT use the font settings below it.
+
+## Fonts
+
+Under **Settings → Text → Fonts** you set the font, size and bold for each level (headings 1–6, body text, small text). The list offers all fonts installed on your computer, and you can also type any other name.
+
+- A document stores only the **name** of a font, not the font itself. Whoever opens it sees the font only if it is installed on their computer too; otherwise Word or LibreOffice substitutes a similar one.
+- With a Word template active, these settings are greyed out: the template's styles decide. They apply again for RTF and ODT or once the template is removed.
 
 ## OCR languages
 
 | | Languages |
 |---|---|
 | **Included** (work offline) | German, English, French, Spanish, Italian |
-| **Downloadable** in Settings → Text | Portuguese, Dutch, Polish, Turkish, Russian, Japanese, Chinese (simplified) |
+| **Downloadable** in Settings → Text | Portuguese, Dutch, Polish, Czech, Slovak, Hungarian, Romanian, Croatian, Slovenian, Bulgarian, Ukrainian, Russian, Greek, Danish, Swedish, Norwegian, Finnish, Estonian, Latvian, Lithuanian, Catalan, Turkish, Vietnamese, Japanese, Korean, Chinese (simplified and traditional) |
 
 Downloaded language files come from the [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) repository (tag 4.1.0). Each file is checked against a fixed SHA-256 checksum before it is used; a file that does not match is discarded.
 
@@ -50,7 +68,7 @@ Downloaded language files come from the [tessdata_fast](https://github.com/tesse
 | `app/` | Tauri user interface |
 | `setup/` | Build tool setup per operating system |
 | `scripts/` | Build and release |
-| `tests/` | Tests for layout, tables, umlauts and hardening |
+| `tests/` | Tests for layout, tables, umlauts, templates and hardening |
 
 ## License
 

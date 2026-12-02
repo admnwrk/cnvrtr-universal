@@ -4,7 +4,10 @@ const { listen } = window.__TAURI__.event;
 const $ = (id) => document.getElementById(id);
 const IMAGE_TYPES = ["png", "jpg", "jpeg", "tif", "tiff", "bmp"];
 const BUNDLED = ["deu", "eng", "fra", "spa", "ita"];
-const DOWNLOADABLE = ["por", "nld", "pol", "tur", "rus", "jpn", "chi_sim"];
+const DOWNLOADABLE = [
+  "por", "nld", "pol", "tur", "rus", "jpn", "chi_sim",
+  "ces", "slk", "dan", "swe", "nor", "fin", "hun", "ron", "hrv", "slv", "cat", "ukr", "bul", "ell", "lit", "lav", "est", "vie", "kor", "chi_tra",
+];
 const LEVELS = ["h1", "h2", "h3", "h4", "h5", "h6", "body", "small"];
 
 function preset(name) {
@@ -100,6 +103,20 @@ function renderSettings() {
   $("template-pick").disabled = settings.format !== "docx";
   $("template-remove").disabled = !settings.template;
   $("typography").querySelectorAll("input").forEach((input) => { input.disabled = Boolean(templated); });
+  document.querySelectorAll("[data-preset]").forEach((button) => { button.disabled = Boolean(templated); });
+  $("fonts-hint").textContent = t(templated ? "fontsTemplated" : "fontsHint");
+}
+
+/** Füllt die Schriftauswahl einmal mit den installierten Schriften; ohne Erfolg bleibt die feste Liste. */
+let fontsLoaded = false;
+async function loadSystemFonts() {
+  if (fontsLoaded) return;
+  fontsLoaded = true;
+  try {
+    const names = await invoke("system_fonts");
+    if (!Array.isArray(names) || names.length === 0) return;
+    $("fonts").replaceChildren(...names.map((name) => Object.assign(document.createElement("option"), { value: name })));
+  } catch { /* feste Liste aus index.html bleibt */ }
 }
 
 function renderSupporter() {
@@ -165,7 +182,10 @@ async function renderLanguages() {
   } catch { /* Ohne Engine bleiben nur die mitgelieferten Sprachen */ }
   const box = $("languages");
   box.replaceChildren();
-  for (const code of [...BUNDLED, ...DOWNLOADABLE]) {
+  // Mitgelieferte zuerst, dann geladene, dann der Rest alphabetisch in der Oberflächensprache
+  const rest = [...DOWNLOADABLE].sort((a, b) =>
+    (installed.includes(b) - installed.includes(a)) || t(`lang_${a}`).localeCompare(t(`lang_${b}`), settings.uiLang));
+  for (const code of [...BUNDLED, ...rest]) {
     const row = document.createElement("div");
     row.className = "lang";
     if (BUNDLED.includes(code) || installed.includes(code)) {
@@ -418,7 +438,7 @@ $("cancel").onclick = () => invoke("cancel");
 $("open-result").onclick = () => lastOutputs.forEach((path) => invoke("open_document", { path }).catch(showFailure));
 $("reveal-result").onclick = () => invoke("reveal_document", { path: lastOutputs[0] }).catch(showFailure);
 
-$("open-settings").onclick = () => { showTab("general"); $("settings").showModal(); };
+$("open-settings").onclick = () => { showTab("general"); $("settings").showModal(); loadSystemFonts(); };
 $("open-support").onclick = () => { showTab("support"); $("settings").showModal(); };
 $("close-settings").onclick = () => $("settings").close();
 document.querySelectorAll("nav button").forEach((button) => { button.onclick = () => showTab(button.dataset.tab); });

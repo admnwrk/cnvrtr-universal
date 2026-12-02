@@ -4,7 +4,19 @@ All notable changes to Cnvrtr Universal. Detailed release notes in German are in
 
 ## Unreleased
 
+### Added
+- 20 more OCR languages to download: Czech, Slovak, Hungarian, Romanian, Croatian, Slovenian, Bulgarian, Ukrainian, Greek, Danish, Swedish, Norwegian, Finnish, Estonian, Latvian, Lithuanian, Catalan, Vietnamese, Korean and Chinese (traditional). Each is checked against a fixed SHA-256 checksum.
+- The font fields offer every font installed on the computer (Windows, macOS, Linux), not just a fixed list.
+- Explanation under Settings → Text → Fonts of what the font settings do, and a notice when a Word template takes over.
+- Test for Word templates and font names, also in the build workflow.
+
 ### Changed
+- The language list in the settings is sorted: included first, then downloaded, then the rest alphabetically in the interface language.
+- The READMEs describe Word templates as a feature of their own: what is taken from the template and what is not.
+
+### Security
+- Font names and sizes from the interface are checked by the engine: no control characters or characters that would break the RTF font table, sizes 6–48 pt.
+
 - The app's Help → Website and donation links point to the new project page [adminwerk.com/en/programme/cnvrtr](https://adminwerk.com/en/programme/cnvrtr/). Both READMEs link it, and the native Mac app is now at /programme/cnvrtr/macos/.
 
 ## 0.4.4 – 2026-12-02
