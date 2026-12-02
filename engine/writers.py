@@ -167,7 +167,8 @@ def write_docx(pages: list, dst: Path, size: tuple[int, int], typography: dict, 
         normal.font.name = typography["body"]["fontName"]
         normal.font.size = Pt(float(typography["body"]["fontSize"]))
     section = doc.sections[0]
-    section.page_width, section.page_height = Emu(size[0] * 635), Emu(size[1] * 635)
+    if not template:  # Mit Vorlage gelten deren Seitenformat und Ränder
+        section.page_width, section.page_height = Emu(size[0] * 635), Emu(size[1] * 635)
     wrote = False
     for index, page in enumerate(pages):
         source = _source_start(pages, index)

@@ -104,6 +104,9 @@ function renderSettings() {
   $("template-remove").disabled = !settings.template;
   $("typography").querySelectorAll("input").forEach((input) => { input.disabled = Boolean(templated); });
   document.querySelectorAll("[data-preset]").forEach((button) => { button.disabled = Boolean(templated); });
+  ["s-pageMode", "s-pageFormat", "s-orientation"].forEach((id) => { if ($(id)) $(id).disabled = Boolean(templated); });
+  $("page-template-hint").hidden = !templated;
+  $("page-template-hint").textContent = t("pageTemplated");
   $("fonts-hint").textContent = t(templated ? "fontsTemplated" : "fontsHint");
 }
 
@@ -452,6 +455,7 @@ function bind(id, key, parse = (value) => value) {
       translate();
       renderTypography();
       renderLanguages();
+      renderSettings();
     } else {
       renderSettings();
     }

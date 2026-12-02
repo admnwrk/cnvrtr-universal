@@ -38,9 +38,10 @@ Checksums: [SHA256SUMS](https://github.com/admnwrk/cnvrtr-universal/releases/lat
 
 Under **Settings → Text → Word template** you choose a `.dotx` or `.docx`, for example your company's letter template. From then on, every DOCX comes out in that look:
 
-- **Taken from the template:** the styles *Normal* and *Heading 1–6* (font, size, colour, spacing), margins, header and footer including logo, and the table style *Table Grid* if it exists
+- **Taken from the template:** the styles *Normal* and *Heading 1–6* (font, size, colour, spacing), page format, margins, header and footer including logo, and the table style *Table Grid* if it exists
 - **Removed:** any sample text in the template's body
-- **Still from the source:** the page size (detected automatically or set by hand), and bold, italic and underline per word
+- **Still from the source:** bold, italic and underline per word
+- **Greyed out while a template is active:** the font settings (Settings → Text) and the page format (Settings → Output), each with a note saying so
 
 The template applies to DOCX only; RTF and ODT use the font settings below it.
 

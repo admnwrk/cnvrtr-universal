@@ -39,9 +39,10 @@ Prüfsummen: [SHA256SUMS](https://github.com/admnwrk/cnvrtr-universal/releases/l
 
 Unter **Einstellungen → Text → Word-Vorlage** wählst Du eine `.dotx` oder `.docx`, etwa die Briefvorlage Deiner Firma. Ab dann kommt jede DOCX in diesem Aussehen heraus:
 
-- **Aus der Vorlage übernommen:** die Formatvorlagen *Standard* und *Überschrift 1–6* (Schrift, Größe, Farbe, Abstände), Seitenränder, Kopf- und Fußzeile samt Logo sowie die Tabellenformatvorlage *Tabellenraster*, falls vorhanden
+- **Aus der Vorlage übernommen:** die Formatvorlagen *Standard* und *Überschrift 1–6* (Schrift, Größe, Farbe, Abstände), Seitenformat, Seitenränder, Kopf- und Fußzeile samt Logo sowie die Tabellenformatvorlage *Tabellenraster*, falls vorhanden
 - **Entfernt:** Beispieltext im Textbereich der Vorlage
-- **Weiter aus der Quelle:** das Seitenformat (automatisch erkannt oder von Hand gewählt) sowie fett, kursiv und unterstrichen je Wort
+- **Weiter aus der Quelle:** fett, kursiv und unterstrichen je Wort
+- **Ausgegraut, solange eine Vorlage aktiv ist:** die Schriftangaben (Einstellungen → Text) und das Seitenformat (Einstellungen → Ausgabe), jeweils mit einem Hinweis
 
 Die Vorlage gilt nur für DOCX; RTF und ODT nutzen die Schriftangaben darunter.
 

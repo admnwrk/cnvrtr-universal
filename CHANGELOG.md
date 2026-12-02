@@ -11,6 +11,7 @@ All notable changes to Cnvrtr Universal. Detailed release notes in German are in
 - Test for Word templates and font names, also in the build workflow.
 
 ### Changed
+- With a Word template, the page format and margins now come from the template instead of the source; the page format setting is greyed out with a note.
 - The language list in the settings is sorted: included first, then downloaded, then the rest alphabetically in the interface language.
 - The READMEs describe Word templates as a feature of their own: what is taken from the template and what is not.
 

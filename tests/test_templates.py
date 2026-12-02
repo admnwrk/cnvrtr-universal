@@ -30,6 +30,7 @@ def make_template(folder: Path) -> Path:
     heading = doc.styles["Heading 1"]
     heading.font.name, heading.font.size, heading.font.color.rgb = "Verdana", Pt(20), RGBColor(200, 30, 40)
     section = doc.sections[0]
+    section.page_width, section.page_height = Cm(21), Cm(29.7)  # A4
     section.left_margin = section.right_margin = section.top_margin = section.bottom_margin = Cm(3)
     section.header.paragraphs[0].add_run().add_picture(str(logo), width=Cm(3))
     section.header.add_paragraph("ACME GmbH")
@@ -48,7 +49,7 @@ def make_template(folder: Path) -> Path:
 
 
 def make_pdf(path: Path) -> None:
-    page = canvas.Canvas(str(path), pagesize=(595, 842))
+    page = canvas.Canvas(str(path), pagesize=(612, 792))  # US Letter, Vorlage ist A4
     page.setFont("Helvetica-Bold", 22)
     page.drawString(72, 760, "Überschrift des Briefes")
     page.setFont("Helvetica", 11)
@@ -70,6 +71,7 @@ def main() -> int:
         section = doc.sections[0]
         checks = {
             "Ränder aus der Vorlage": round(section.left_margin.cm, 1) == 3.0,
+            "Seitenformat aus der Vorlage": (round(section.page_width.cm, 1), round(section.page_height.cm, 1)) == (21.0, 29.7),
             "Kopfzeile aus der Vorlage": "ACME GmbH" in [p.text for p in section.header.paragraphs],
             "Logo in der Kopfzeile": bool(section.header.part.related_parts),
             "Fußzeile aus der Vorlage": section.footer.paragraphs[0].text == "ACME vertraulich",
@@ -87,6 +89,10 @@ def main() -> int:
             failures.append(f"Schriftangabe nicht bereinigt: {body}")
         rtf = folder / "brief.rtf"
         convert(source, rtf, "deu+eng", typography=typography)
+        plain = folder / "ohne.docx"
+        convert(source, plain, "deu+eng")
+        if round(docx.Document(plain).sections[0].page_width.cm, 1) != 21.6:
+            failures.append("Ohne Vorlage: Seitenformat nicht aus der Quelle")
         text = rtf.read_text(encoding="ascii")
         if "Evilrtf Font;" not in text:
             failures.append("Schriftname fehlt in der RTF-Schrifttabelle")
