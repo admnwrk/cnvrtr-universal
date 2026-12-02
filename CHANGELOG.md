@@ -2,6 +2,11 @@
 
 All notable changes to Cnvrtr Universal. Detailed release notes in German are in [docs/releases/](docs/releases/).
 
+## Unreleased
+
+### Changed
+- The app's Help → Website and donation links point to the new project page [adminwerk.com/en/programme/cnvrtr](https://adminwerk.com/en/programme/cnvrtr/). Both READMEs link it, and the native Mac app is now at /programme/cnvrtr/macos/.
+
 ## 0.4.4 – 2026-12-02
 
 ### Added

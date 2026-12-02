@@ -14,8 +14,8 @@ use tauri_plugin_opener::OpenerExt;
 const SUPPORTER_KEY: &str = "tgIvuiUxBav0JM+Vxt2qADI5+gpo9qSRhFxRu/QZyBo=";
 /// Feste Ziele: Die Oberfläche wählt nur per Name, sie kann keine beliebige Adresse öffnen.
 const LINKS: [(&str, &str); 4] = [
-    ("donate", "https://adminwerk.com/programme/convrtr/#unterstuetzen"),
-    ("website", "https://adminwerk.com/programme/convrtr/"),
+    ("donate", "https://adminwerk.com/en/programme/cnvrtr/#unterstuetzen"),
+    ("website", "https://adminwerk.com/en/programme/cnvrtr/"),
     ("source", "https://github.com/admnwrk/cnvrtr-universal"),
     ("email", "mailto:post@adminwerk.com"),
 ];

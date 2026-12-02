@@ -6,6 +6,7 @@ Wandelt PDFs und Bilder, auch Scans ohne Textebene, in bearbeitbare Dokumente um
 
 **Status: Vorabversion.** Was sich in jeder Version geändert hat, steht im [Changelog](CHANGELOG.md), ausführlich in [docs/releases/](docs/releases/).
 
+- **Webseite:** [adminwerk.com/programme/cnvrtr](https://adminwerk.com/programme/cnvrtr/)
 - **Selbst bauen:** [docs/BUILD.md](docs/BUILD.md)
 - **Technik-Spike und Messwerte:** [spike/ERGEBNISSE.md](spike/ERGEBNISSE.md), Abhängigkeiten mit `uv sync --group bench`
 
@@ -21,7 +22,7 @@ Die Links zeigen immer auf die neueste Version.
 
 Prüfsummen: [SHA256SUMS](https://github.com/admnwrk/cnvrtr-universal/releases/latest/download/SHA256SUMS) · ältere Versionen: [alle Releases](https://github.com/admnwrk/cnvrtr-universal/releases)
 
-**Auf dem Mac ist die native App die bessere Wahl:** [Cnvrtr für macOS](https://adminwerk.com/programme/convrtr/) nutzt Apples eigene Texterkennung (Vision), ist kleiner und fügt sich besser in macOS ein. Der macOS-Build hier ist für alle gedacht, die Cnvrtr Universal schon von Windows oder Linux kennen und dieselbe App auf dem Mac nutzen wollen. Unterstützer-Codes gelten in beiden.
+**Auf dem Mac ist die native App die bessere Wahl:** [Cnvrtr für macOS](https://adminwerk.com/programme/cnvrtr/macos/) nutzt Apples eigene Texterkennung (Vision), ist kleiner und fügt sich besser in macOS ein. Der macOS-Build hier ist für alle gedacht, die Cnvrtr Universal schon von Windows oder Linux kennen und dieselbe App auf dem Mac nutzen wollen. Unterstützer-Codes gelten in beiden.
 
 ## Funktionen
 
