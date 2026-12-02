@@ -1,6 +1,6 @@
 [project]
 name = "cnvrtr-core"
-version = "0.4.4"
+version = "0.4.5"
 description = "Cnvrtr Universal: Engine für PDF/Bild zu DOCX"
 license = "MIT"
 requires-python = ">=3.12,<3.15"
