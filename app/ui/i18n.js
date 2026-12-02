@@ -57,6 +57,7 @@ qualityHigh|Hoch (220 dpi)|High (220 dpi)|Élevée (220 dpi)|Alta (220 ppp)|Alta
 qualityMax|Maximal (300 dpi)|Maximum (300 dpi)|Maximale (300 dpi)|Máxima (300 ppp)|Massima (300 dpi)
 pageFormat|Seitenformat|Page format|Format de page|Formato de página|Formato pagina
 pageTemplated|Eine Word-Vorlage ist aktiv (Einstellungen → Text). Seitenformat und Ränder kommen bei DOCX aus der Vorlage.|A Word template is active (Settings → Text). For DOCX, page format and margins come from the template.|Un modèle Word est actif (Réglages → Texte). En DOCX, le format de page et les marges viennent du modèle.|Hay una plantilla de Word activa (Ajustes → Texto). En DOCX, el formato de página y los márgenes vienen de la plantilla.|È attivo un modello Word (Impostazioni → Testo). In DOCX formato pagina e margini vengono dal modello.
+moreLanguages|Weitere Sprachen laden (%s)|Download more languages (%s)|Télécharger d’autres langues (%s)|Descargar más idiomas (%s)|Scarica altre lingue (%s)
 pageAuto|Aus der Quelle übernehmen|Take from source|Reprendre de la source|Tomar del original|Riprendi dall’originale
 pageManual|Selbst festlegen|Set manually|Définir manuellement|Definir manualmente|Imposta manualmente
 orientation|Ausrichtung|Orientation|Orientation|Orientación|Orientamento

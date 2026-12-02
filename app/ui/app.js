@@ -184,7 +184,9 @@ async function renderLanguages() {
     installed = (await invoke("engine_side", { request: { action: "languages" } })).installed;
   } catch { /* Ohne Engine bleiben nur die mitgelieferten Sprachen */ }
   const box = $("languages");
+  const more = $("languages-more");
   box.replaceChildren();
+  more.replaceChildren();
   // Mitgelieferte zuerst, dann geladene, dann der Rest alphabetisch in der Oberflächensprache
   const rest = [...DOWNLOADABLE].sort((a, b) =>
     (installed.includes(b) - installed.includes(a)) || t(`lang_${a}`).localeCompare(t(`lang_${b}`), settings.uiLang));
@@ -222,8 +224,11 @@ async function renderLanguages() {
       };
       row.append(name, load);
     }
-    box.append(row);
+    (row.querySelector("button") ? more : box).append(row);
   }
+  const count = more.childElementCount;
+  $("more-languages").hidden = count === 0;
+  $("more-languages").querySelector("summary").textContent = t("moreLanguages", count);
 }
 
 function showTab(tab) {

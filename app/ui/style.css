@@ -67,7 +67,10 @@ nav button[aria-selected=true] { color: var(--signal-text); border-bottom-color:
 .warning { margin: 0; color: var(--signal-text); font-size: 12px; }
 .error { margin: 0; font-size: 12px; }
 .error:empty { display: none; }
-#languages { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 16px; }
+.lang-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 16px; }
+#more-languages { margin-top: 10px; }
+#more-languages summary { cursor: pointer; padding: 4px 0; color: var(--signal-text); font-weight: 600; }
+#more-languages[open] summary { margin-bottom: 6px; }
 .lang { display: flex; justify-content: space-between; align-items: center; min-height: 28px; }
 .lang button { padding: 2px 8px; }
 #typography { display: grid; grid-template-columns: 76px minmax(90px, 1fr) 62px auto; gap: 6px 8px; align-items: center; }
