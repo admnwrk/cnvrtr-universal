@@ -94,6 +94,9 @@ jobs:
       - name: Tests Engine
         run: uv run python tests/test_tables.py
 
+      - name: Tests Umlaute
+        run: uv run python tests/test_umlauts.py
+
       - name: Tests Formatierung (nur macOS, braucht textutil)
         if: runner.os == 'macOS'
         run: uv run python tests/test_features.py
