@@ -85,7 +85,7 @@ jobs:
         shell: bash
         run: |
           dir="$RUNNER_TEMP/tessdata"
-          uv run --no-project python scripts/tessdata.py "$dir" deu eng osd
+          uv run --no-project python scripts/tessdata.py "$dir" deu eng
           echo "TESSDATA_PREFIX=$dir" >> "$GITHUB_ENV"
 
       - name: Python-Abhängigkeiten

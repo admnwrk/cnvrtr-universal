@@ -1,0 +1,71 @@
+# Changelog
+
+All notable changes to Cnvrtr Universal. Detailed release notes in German are in [docs/releases/](docs/releases/).
+
+## 0.4.3 – 2026-12-02
+
+### Changed
+- Installers are about 11 MB smaller: the unused orientation-detection data (`osd.traineddata`) and three Python modules the engine never imports (`yaml`, `charset_normalizer`, `certifi`) are no longer bundled.
+- README in English, with a German version in [README.de.md](README.de.md). Both list the included and downloadable OCR languages.
+
+### Added
+- Test for umlauts and ß with the default language setting German + English, also in the build workflow.
+
+## 0.4.2 – 2026-12-02
+
+### Security
+- Every request from the user interface is checked before it reaches the engine: local absolute paths only, no network paths, document and image types only.
+- "Open" and "Show in folder" only work for files the app has just created.
+- Limits against crafted files: at most 1000 pages per file, 120 megapixels per page, 72–600 dpi.
+- Language data is verified with SHA-256 in the app, the build and the workflow.
+- The installed app only starts its bundled Tesseract, never one found in the search path.
+- Stricter supporter-code signature check; ed25519-dalek 3 (fixes RUSTSEC-2026-0620).
+- GitHub Actions pinned to commit IDs; the release script only accepts HTTPS.
+
+### Added
+- First installers for Windows and Linux, built with GitHub Actions.
+
+## 0.4.1 – 2026-12-01
+
+### Added
+- MIT License with an explicit disclaimer of liability, viewable in the app under Help → About Cnvrtr → License.
+
+### Changed
+- Updated Tauri 2.13, pypdfium2, lxml, numpy and Tesseract 5.5.5; Python 3.14 allowed.
+
+## 0.4.0 – 2026-11-07
+
+### Added
+- Donations and supporter code as in the Mac app; the same code works in both.
+- Reminder when quitting, Help menu with website, source code, email and About.
+
+### Removed
+- AI correction and its keychain integration. The app no longer sends document content anywhere.
+
+## 0.3.0 – 2026-11-06
+
+### Added
+- Paragraphs, alignment and headings instead of single lines, including two columns and § headings.
+- Running headers and footers removed, paragraphs joined across pages.
+- Bold, italic, underline, strikethrough, superscript and subscript per word from PDFs with a text layer.
+- RTF and ODT output next to DOCX, each with tables.
+- Word templates (.dotx, .docx), fonts and sizes per level; page size from the source or set by hand.
+- Several files into one document or one each, merging PDFs; drag and drop, pasting images, cancel and progress.
+- Seven more OCR languages to download once.
+- AI correction via several providers (removed again in 0.4.0).
+- Interface in German, English, French, Spanish and Italian, light and dark appearance.
+
+## 0.2.0 – 2026-11-06
+
+### Added
+- Tables with visible lines become real Word tables, including merged cells, for PDFs with a text layer and for scans.
+
+## 0.1.1 – 2026-11-06
+
+### Fixed
+- PDFs whose text layer contains control characters could not be converted.
+
+## 0.1.0 – 2026-11-06
+
+### Added
+- First pre-release: PDFs and images to DOCX via Tesseract; PDFs with a text layer are read directly.

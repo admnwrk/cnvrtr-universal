@@ -20,7 +20,8 @@ BUILD = ROOT / "build"
 STAGE = BUILD / "stage"
 CACHE = BUILD / "cache"
 DIST = ROOT / "dist"
-LANGS = ["deu", "eng", "fra", "spa", "ita", "osd"]
+# Ohne osd: Die Engine ruft Tesseract fest mit --psm 6 auf und nutzt die Lageerkennung nie.
+LANGS = ["deu", "eng", "fra", "spa", "ita"]
 SYSTEM = platform.system()
 
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -194,6 +195,8 @@ def main() -> None:
     run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--name", "cnvrtr_core",
         "--distpath", STAGE, "--workpath", BUILD / "pyi", "--specpath", BUILD / "pyi",
         "--collect-all", "pypdfium2", "--collect-all", "docx", "--collect-submodules", "odf",
+        # Von Abhängigkeiten angezogen, von der Engine nie importiert
+        "--exclude-module", "yaml", "--exclude-module", "charset_normalizer", "--exclude-module", "certifi",
         "--paths", ROOT / "engine", ROOT / "engine" / "cnvrtr_core.py")
 
     step("Lizenzen erfassen")

@@ -1,24 +1,45 @@
 # Cnvrtr Universal
 
-Wandelt PDFs und Bilder, auch Scans ohne Textebene, in bearbeitbare Dokumente um (DOCX, RTF, ODT). Gebaut für Windows, macOS und Linux. Die Umwandlung läuft lokal; nur das Laden weiterer Sprachen nutzt das Netz. Eine KI-Anbindung gibt es bewusst nicht.
+🇩🇪 [Deutsche Version](README.de.md)
 
-**Status: Vorabversion.** Unterschiede zur Mac-App und offene Prüfungen stehen in [docs/releases/v0.4.2.md](docs/releases/v0.4.2.md).
+Converts PDFs and images, including scans without a text layer, into editable documents (DOCX, RTF, ODT). Runs on Windows, macOS and Linux. Conversion happens entirely on your computer; only downloading additional OCR languages uses the network. There is deliberately no AI integration.
 
-- **Installer laden:** [Releases](https://github.com/admnwrk/cnvrtr-universal/releases)
-- **Selbst bauen:** [docs/BUILD.md](docs/BUILD.md)
-- **Technik-Spike und Messwerte:** [spike/ERGEBNISSE.md](spike/ERGEBNISSE.md), Abhängigkeiten mit `uv sync --group bench`
+**Status: pre-release.** What changed in each version is listed in the [changelog](CHANGELOG.md).
 
-## Aufbau
+- **Download installers:** [Releases](https://github.com/admnwrk/cnvrtr-universal/releases)
+- **Build it yourself:** [docs/BUILD.md](docs/BUILD.md) (German)
 
-| Ordner | Inhalt |
+## Features
+
+- PDFs with a text layer are read directly; scans and images (PNG, JPEG, TIFF, BMP) go through OCR with Tesseract
+- Output as DOCX, RTF or ODT, with headings, bold, italic and underline per word
+- Tables with visible lines become real tables, including merged cells
+- Running headers and page numbers are removed, lines are joined into paragraphs
+- Batch conversion, merging several files into one document, merging PDFs
+- Page size detected automatically or set by hand, Word templates (.docx/.dotx) for styles
+- User interface in German, English, French, Spanish and Italian
+
+## OCR languages
+
+| | Languages |
 |---|---|
-| `engine/` | Python-Engine, auch einzeln per CLI nutzbar |
-| `app/` | Tauri-Oberfläche |
-| `setup/` | Einrichtung der Build-Tools je System |
-| `scripts/` | Build und Release |
+| **Included** (work offline) | German, English, French, Spanish, Italian |
+| **Downloadable** in Settings → Text | Portuguese, Dutch, Polish, Turkish, Russian, Japanese, Chinese (simplified) |
 
-## Lizenz
+Downloaded language files come from the [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) repository (tag 4.1.0). Each file is checked against a fixed SHA-256 checksum before it is used; a file that does not match is discarded.
 
-MIT-Lizenz mit ausdrücklichem Haftungsausschluss, siehe [LICENSE](LICENSE). Die Nutzung erfolgt auf eigenes Risiko. In der App steht der Text unter Hilfe → Über Cnvrtr → Lizenz.
+## Project layout
 
-Die Lizenzen der Bestandteile stehen im Installer in `THIRD_PARTY_LICENSES.txt`.
+| Folder | Content |
+|---|---|
+| `engine/` | Python engine, also usable on its own from the command line |
+| `app/` | Tauri user interface |
+| `setup/` | Build tool setup per operating system |
+| `scripts/` | Build and release |
+| `tests/` | Tests for layout, tables, umlauts and hardening |
+
+## License
+
+MIT License with an explicit disclaimer of liability, see [LICENSE](LICENSE). Use at your own risk. In the app, the text is under Help → About Cnvrtr → License.
+
+The licenses of bundled components are listed in `THIRD_PARTY_LICENSES.txt` inside the installer.
