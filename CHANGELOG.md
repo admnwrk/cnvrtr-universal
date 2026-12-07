@@ -2,6 +2,16 @@
 
 All notable changes to Cnvrtr Universal. Detailed release notes in German are in [docs/releases/](docs/releases/).
 
+## 0.4.6 – 2026-12-07
+
+### Added
+- License window: enter the email address used for the purchase together with the code. Once active it shows the license (type, seats), email, order number and the code to copy; the code can be removed.
+- "Lost your code?" link to adminwerk.com/en/lizenz/ to have all codes for an email address sent again.
+
+### Changed
+- Codes follow the adminwerk license specification 1.1: license type, program (`cnvrtr` or `*`) and block list are checked; purchase codes carry a mail check value and only activate with the matching email. Supporter codes and earlier codes keep working without an email.
+- Wording "Supporter or license code"; the quit reminder mentions that companies need a license.
+
 ## 0.4.5 – 2026-12-02
 
 ### Added

@@ -467,12 +467,13 @@ dependencies = [
 
 [[package]]
 name = "cnvrtr-universal"
-version = "0.4.5"
+version = "0.4.6"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
  "fontdb",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

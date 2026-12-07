@@ -1,6 +1,6 @@
 [package]
 name = "cnvrtr-universal"
-version = "0.4.5"
+version = "0.4.6"
 license = "MIT"
 edition = "2021"
 
@@ -14,6 +14,7 @@ tauri-plugin-opener = "2"
 serde_json = "1"
 ed25519-dalek = "3"
 base64 = "0.22"
+sha2 = "0.11"
 fontdb = "0.24"
 
 [profile.release]

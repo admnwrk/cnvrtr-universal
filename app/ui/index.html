@@ -110,14 +110,21 @@
       <p data-i18n="supportText"></p>
       <div><button class="primary" data-link="donate" data-i18n="donate"></button></div>
       <h3 data-i18n="codeTitle"></h3>
-      <p class="ok" id="supporter-state" hidden></p>
+      <div id="supporter-state" hidden>
+        <p class="ok" id="supporter-display"></p>
+        <p class="hint"><span data-i18n="mailLabel"></span>: <span id="supporter-mail"></span> · <span data-i18n="orderLabel"></span>: <span id="supporter-order"></span></p>
+        <textarea id="supporter-code" class="mono" rows="3" readonly></textarea>
+        <div class="row"><button id="code-copy" data-i18n="codeCopy"></button><button id="code-remove" data-i18n="codeRemove"></button></div>
+      </div>
       <div id="code-entry">
         <p class="hint" data-i18n="codeHint"></p>
+        <input id="code-mail" class="grow" type="email" autocomplete="email" data-i18n-placeholder="mailPlaceholder" data-i18n-label="mailLabel">
         <div class="row">
           <input id="code-input" class="grow mono" autocomplete="off" spellcheck="false" data-i18n-placeholder="codePlaceholder" data-i18n-label="codeTitle">
           <button id="code-activate" data-i18n="activate"></button>
         </div>
         <p class="error" id="code-error"></p>
+        <button class="plain" data-link="lost" data-i18n="codeLost"></button>
       </div>
     </section>
   </div>
@@ -125,9 +132,13 @@
 <dialog id="quit">
   <h2 data-i18n="quitTitle"></h2>
   <p data-i18n="quitText"></p>
-  <div id="quit-code" class="row" hidden>
+  <div id="quit-code" hidden>
+    <input id="quit-code-mail" class="grow" type="email" autocomplete="email" data-i18n-placeholder="mailPlaceholder" data-i18n-label="mailLabel">
+    <div class="row">
     <input id="quit-code-input" class="grow mono" autocomplete="off" spellcheck="false" data-i18n-placeholder="codePlaceholder" data-i18n-label="codeTitle">
     <button id="quit-code-activate" data-i18n="activate"></button>
+    </div>
+    <button class="plain" data-link="lost" data-i18n="codeLost"></button>
   </div>
   <p class="error" id="quit-code-error"></p>
   <div class="actions end">

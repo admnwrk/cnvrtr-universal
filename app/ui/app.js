@@ -55,7 +55,7 @@ const stem = (path) => path.replace(/\.[^.\\/]+$/, "");
 // Oberfläche
 
 let running = false;
-let supporterName = null;
+let supporter = null; // { name, kind, seats, order, mail, code } oder null
 let lastOutputs = [];
 
 function applyTheme() {
@@ -122,24 +122,37 @@ async function loadSystemFonts() {
   } catch { /* feste Liste aus index.html bleibt */ }
 }
 
-function renderSupporter() {
-  $("supporter-state").hidden = !supporterName;
-  $("code-entry").hidden = Boolean(supporterName);
-  if (supporterName) $("supporter-state").textContent = t("codeValid", supporterName);
+function supporterText(l) {
+  if (l.kind === "private") return t("dispPrivate", l.name);
+  if (l.kind === "company") return t("dispCompany", l.name, l.seats);
+  if (l.kind === "enterprise") return t("dispEnterprise", l.name);
+  return t("dispSupporter", l.name);
 }
 
-/** Prüft den Code in Rust; true bei Erfolg. */
-async function activateCode(input, errorBox) {
+function renderSupporter() {
+  $("supporter-state").hidden = !supporter;
+  $("code-entry").hidden = Boolean(supporter);
+  if (!supporter) return;
+  $("supporter-display").textContent = supporterText(supporter);
+  $("supporter-mail").textContent = supporter.mail || "–";
+  $("supporter-order").textContent = supporter.order || "–";
+  $("supporter-code").value = supporter.code;
+}
+
+/** Prüft Code und Mail in Rust; true bei Erfolg. */
+async function activateCode(input, mailInput, errorBox) {
   const code = input.value.trim();
   if (!code) return false;
   try {
-    supporterName = await invoke("activate_supporter", { code });
+    supporter = await invoke("activate_supporter", { code, mail: mailInput.value.trim() });
     input.value = "";
     errorBox.textContent = "";
     renderSupporter();
     return true;
-  } catch {
-    errorBox.textContent = t("codeInvalid");
+  } catch (e) {
+    const err = String(e);
+    errorBox.textContent = err === "mail" ? t("codeMailMismatch")
+      : err.startsWith("program:") ? t("codeOtherProgram", err.slice(8)) : t("codeInvalid");
     return false;
   }
 }
@@ -514,7 +527,9 @@ document.querySelectorAll("[data-link]").forEach((node) => {
     invoke("open_link", { name: node.dataset.link }).catch(showFailure);
   });
 });
-$("code-activate").onclick = () => activateCode($("code-input"), $("code-error"));
+$("code-activate").onclick = () => activateCode($("code-input"), $("code-mail"), $("code-error"));
+$("code-copy").onclick = () => navigator.clipboard.writeText(supporter?.code ?? "").catch(() => $("supporter-code").select());
+$("code-remove").onclick = async () => { await invoke("remove_supporter"); supporter = null; renderSupporter(); };
 $("code-input").onkeydown = (event) => { if (event.key === "Enter") $("code-activate").click(); };
 
 function closeHelp() {
@@ -556,10 +571,10 @@ $("quit-support").onclick = () => {
 };
 $("quit-enter-code").onclick = () => {
   $("quit-code").hidden = false;
-  $("quit-code-input").focus();
+  $("quit-code-mail").focus();
 };
 $("quit-code-activate").onclick = async () => {
-  if (await activateCode($("quit-code-input"), $("quit-code-error"))) invoke("quit_app");
+  if (await activateCode($("quit-code-input"), $("quit-code-mail"), $("quit-code-error"))) invoke("quit_app");
 };
 $("quit-code-input").onkeydown = (event) => { if (event.key === "Enter") $("quit-code-activate").click(); };
 
@@ -567,7 +582,7 @@ window.__TAURI__.app.getVersion().then((version) => {
   $("version").textContent = `v${version}`;
   $("about-version").textContent = `Cnvrtr Universal ${version}`;
 });
-invoke("supporter").then((name) => { supporterName = name; renderSupporter(); }).catch(() => {});
+invoke("supporter").then((l) => { supporter = l; renderSupporter(); }).catch(() => {});
 applyTheme();
 renderTypography();
 translate();

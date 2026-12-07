@@ -13,11 +13,12 @@ use tauri_plugin_opener::OpenerExt;
 /// Derselbe Schlüssel wie in der Mac-App: Ein Unterstützer-Code gilt für beide.
 const SUPPORTER_KEY: &str = "tgIvuiUxBav0JM+Vxt2qADI5+gpo9qSRhFxRu/QZyBo=";
 /// Feste Ziele: Die Oberfläche wählt nur per Name, sie kann keine beliebige Adresse öffnen.
-const LINKS: [(&str, &str); 4] = [
+const LINKS: [(&str, &str); 5] = [
     ("donate", "https://adminwerk.com/en/programme/cnvrtr/#unterstuetzen"),
     ("website", "https://adminwerk.com/en/programme/cnvrtr/"),
     ("source", "https://github.com/admnwrk/cnvrtr-universal"),
     ("email", "mailto:post@adminwerk.com"),
+    ("lost", "https://adminwerk.com/en/lizenz/"),
 ];
 const DOCUMENT_TYPES: [&str; 4] = ["docx", "rtf", "odt", "pdf"];
 const INPUT_TYPES: [&str; 7] = ["pdf", "png", "jpg", "jpeg", "tif", "tiff", "bmp"];
@@ -172,34 +173,89 @@ fn run_engine(app: &AppHandle, job: Option<&Job>, request: &Value) -> Result<Val
     }
 }
 
-/// Prüft einen Code „CNV1.<Nutzlast>.<Signatur>“ und liefert den Namen des Unterstützers.
-fn verify_supporter(code: &str) -> Option<String> {
-    let key: [u8; 32] = base64::engine::general_purpose::STANDARD.decode(SUPPORTER_KEY).ok()?.try_into().ok()?;
-    verify_with(&key, code)
+/// Produktkennung (gleich in der Mac-App) und Sperrliste nach Spezifikation 1.1.
+const PROGRAM: &str = "cnvrtr";
+const BLOCKED: &[&str] = &[];
+
+/// Geprüfter Code. `kind` leer = Spende; `mail_hash` = Feld 7 (Mail-Bindung) oder None.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct License {
+    name: String,
+    kind: String,
+    program: String,
+    seats: u32,
+    order: String,
+    mail_hash: Option<String>,
 }
 
-fn verify_with(key: &[u8; 32], code: &str) -> Option<String> {
+/// hex(SHA-256(lower(trim(Mail)) + "|" + Bestellnummer))
+fn mail_hash(mail: &str, order: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let d = Sha256::digest(format!("{}|{}", mail.trim().to_lowercase(), order).as_bytes());
+    d.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn mail_matches(l: &License, mail: &str) -> bool {
+    l.mail_hash.as_ref().is_none_or(|h| mail_hash(mail, &l.order) == *h)
+}
+
+/// Prüft einen Code „CNV1.<Nutzlast>.<Signatur>“ mit dem echten Schlüssel.
+fn verify_supporter(code: &str) -> Result<License, String> {
+    let key: [u8; 32] = base64::engine::general_purpose::STANDARD
+        .decode(SUPPORTER_KEY).ok().and_then(|k| k.try_into().ok()).ok_or("invalid")?;
+    verify_with(&key, code, PROGRAM, BLOCKED)
+}
+
+/// Fehler: "invalid" oder "program:<kennung>".
+fn verify_with(key: &[u8; 32], code: &str, program: &str, blocked: &[&str]) -> Result<License, String> {
     use ed25519_dalek::{Signature, VerifyingKey};
     let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let invalid = || "invalid".to_string();
     let mut parts = code.trim().split('.');
     let (Some("CNV1"), Some(payload), Some(sig), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
-        return None;
+        return Err(invalid());
     };
     // Wie in der Mac-App: Standard- und URL-Alphabet, mit oder ohne Auffüllung
     let decode = |part: &str| b64.decode(part.trim_end_matches('=').replace('+', "-").replace('/', "_")).ok();
-    let payload = decode(payload)?;
-    let sig = Signature::from_slice(&decode(sig)?).ok()?;
-    VerifyingKey::from_bytes(key).ok()?.verify_strict(&payload, &sig).ok()?;
-    let text = String::from_utf8(payload).ok()?;
-    Some(text.split('|').next().unwrap_or(&text).to_string())
+    let payload = decode(payload).ok_or_else(invalid)?;
+    let sig = Signature::from_slice(&decode(sig).ok_or_else(invalid)?).map_err(|_| invalid())?;
+    VerifyingKey::from_bytes(key).and_then(|k| k.verify_strict(&payload, &sig)).map_err(|_| invalid())?;
+    let text = String::from_utf8(payload).map_err(|_| invalid())?;
+    let f: Vec<&str> = text.split('|').collect();
+    let name = f[0].to_string();
+    let hex = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    let licensed = f.len() == 6 || (f.len() == 7 && hex(f[6]));
+    if licensed && ["private", "company", "enterprise"].contains(&f[2]) {
+        if let Ok(seats) = f[4].parse::<u32>() {
+            if blocked.contains(&f[5]) {
+                return Err(invalid());
+            }
+            if f[3] != program && f[3] != "*" {
+                return Err(format!("program:{}", f[3]));
+            }
+            return Ok(License { name, kind: f[2].into(), program: f[3].into(), seats, order: f[5].into(),
+                                mail_hash: f.get(6).map(|h| h.to_string()) });
+        }
+    }
+    // Spende (2 Felder) und alles Unbekannte mit gültiger Signatur
+    Ok(License { name, kind: String::new(), program: String::new(), seats: 0, order: String::new(), mail_hash: None })
 }
 
-fn supporter_file(app: &AppHandle) -> Option<PathBuf> {
-    Some(app.path().app_data_dir().ok()?.join("supporter-code"))
+fn data_file(app: &AppHandle, name: &str) -> Option<PathBuf> {
+    Some(app.path().app_data_dir().ok()?.join(name))
 }
 
-fn stored_supporter(app: &AppHandle) -> Option<String> {
-    verify_supporter(&std::fs::read_to_string(supporter_file(app)?).ok()?)
+/// Gespeicherter Code mit Mail, beim Start erneut geprüft (passt die Mail nicht, gilt er als nicht eingetragen).
+fn stored_supporter(app: &AppHandle) -> Option<(License, String, String)> {
+    let code = std::fs::read_to_string(data_file(app, "supporter-code")?).ok()?;
+    let mail = data_file(app, "supporter-mail").and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let l = verify_supporter(&code).ok()?;
+    mail_matches(&l, &mail).then(|| (l, code.trim().to_string(), mail.trim().to_string()))
+}
+
+fn supporter_out((l, code, mail): (License, String, String)) -> Value {
+    serde_json::json!({"name": l.name, "kind": l.kind, "program": l.program, "seats": l.seats, "order": l.order,
+                       "code": code, "mail": mail})
 }
 
 /// Erlaubt das Beenden ohne erneuten Hinweis.
@@ -255,17 +311,35 @@ fn cancel(job: State<Job>) {
 }
 
 #[tauri::command]
-fn supporter(app: AppHandle) -> Option<String> {
-    stored_supporter(&app)
+fn supporter(app: AppHandle) -> Option<Value> {
+    stored_supporter(&app).map(supporter_out)
+}
+
+/// Prüft Code und Mail und speichert beides. Fehler: "invalid", "mail", "program:<kennung>".
+#[tauri::command]
+fn activate_supporter(app: AppHandle, code: String, mail: String) -> Result<Value, String> {
+    let l = verify_supporter(&code)?;
+    if !mail_matches(&l, &mail) {
+        return Err("mail".into());
+    }
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // Erst Nachbardatei, dann ersetzen: nie halb geschriebener Inhalt; ungültige Codes kommen nie bis hier
+    for (name, text) in [("supporter-mail", mail.trim()), ("supporter-code", code.trim())] {
+        let tmp = dir.join(format!("{name}.new"));
+        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, dir.join(name)).map_err(|e| e.to_string())?;
+    }
+    Ok(supporter_out((l, code.trim().to_string(), mail.trim().to_string())))
 }
 
 #[tauri::command]
-fn activate_supporter(app: AppHandle, code: String) -> Result<String, String> {
-    let name = verify_supporter(&code).ok_or("invalid")?;
-    let path = supporter_file(&app).ok_or("Kein Datenordner")?;
-    std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-    std::fs::write(path, code.trim()).map_err(|e| e.to_string())?;
-    Ok(name)
+fn remove_supporter(app: AppHandle) {
+    for name in ["supporter-code", "supporter-mail"] {
+        if let Some(p) = data_file(&app, name) {
+            let _ = std::fs::remove_file(p);
+        }
+    }
 }
 
 #[tauri::command]
@@ -378,7 +452,7 @@ fn main() {
         .manage(Outputs::default())
         .invoke_handler(tauri::generate_handler![
             system_fonts,
-            engine, engine_side, cancel, supporter, activate_supporter, open_link, quit_app, license_text,
+            engine, engine_side, cancel, supporter, activate_supporter, remove_supporter, open_link, quit_app, license_text,
             temp_path, write_temp_png, remove_temp, open_document, reveal_document
         ])
         .setup(|app| {
@@ -425,31 +499,46 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ed25519_dalek::{Signer, SigningKey};
 
-    fn make(key: &SigningKey, payload: &str) -> String {
-        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
-        let sig = key.sign(payload.as_bytes());
-        format!("CNV1.{}.{}", b64.encode(payload), b64.encode(sig.to_bytes()))
+
+    const TEST_KEY: &str = "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=";
+    const V1: &str = "CNV1.RXJpa2EgTXVzdGVyfDIwMjYtMTItMDI.02yjmcUQUf00qv-dNugCdaARaZJVEXMiZczA6Qli0pK38fa74epPGky5tFhNDxNE3ZiWU0EQOtJliHtkqhuSDw";
+    const V2: &str = "CNV1.RXJpa2EgTXVzdGVyfDIwMjYtMTItMDJ8cHJpdmF0ZXxjbnZydHJ8MXxBVy0yMDI2MTIwMi1LN1FNMlhQQQ.MJMmiTd78uNzN3xQErxkNYSFV-vMvbdYDIzxAd3kh4oiuP5t-HZreQWxBQzkWZyl0ElFjIAf71yICIA88DQbBQ";
+    const V3: &str = "CNV1.TXVzdGVyIEdtYkh8MjAyNi0xMi0wMnxjb21wYW55fHNjcmx5fDIwfEFXLTIwMjYxMjAyLUIzSE44UlRF.NyTqkQt_nRe9zrIOhuOlzdc9wbfSW5_HLYH5OMJvwYzeCXEmwujZtLoM7EwK9NzaQEFQf3GtmcPbWBBmih45CA";
+    const V4: &str = "CNV1.QmVpc3BpZWwgQUd8MjAyNi0xMi0wMnxlbnRlcnByaXNlfCp8MHxBVy0yMDI2MTIwMi1aOVdYNENERg.SCYl-ejChI1UQfYyWq9J6eIXeZs3adaIzVOtzPN1_DhVLeNTHUpq7U3n7KnRMDo-1B3DjRTFdc0DM-9Y2EvsBA";
+    const V10: &str = "CNV1.RXJpa2EgTXVzdGVyfDIwMjYtMTItMDd8cHJpdmF0ZXxzY3JseXwxfEFXLTIwMjYxMjA3LU00SUxUM1NUfDQzOTFlZjE5YWY4MmNhN2YwZGIzM2U2YzRhMjk5MDExNzJiY2Q4ZTdlODE2NzAxNzI5N2E4MjFlNDA5NTFjMDM.lBG0hN_15Ko_n0099lkO9IT5sSuosGndBpb5_4WQEKNMaRQByv8Ndk5x4JnAgb-iYbbJCZGOQjGCUW9A59zSCw";
+    const V11: &str = "CNV1.TXVzdGVyIEdtYkh8MjAyNi0xMi0wN3xjb21wYW55fGNudnJ0cnw1fEFXLTIwMjYxMjA3LU01SUxUM1NUfDYxMDMyOWNhMmJmMDYyMDdjZDUyY2YzM2MwNzVmM2U2Y2E4MTlhMmY2MjI5NjFkZDI1ZTA0MGQxNDgwZDdmOGE.lgStLTvHwepMKffROb2MNJ67SI4CdA6VEtJ8bLTT6xSLuv5Xg0v7kudjpQ0rHo3EKhTUfLAesfgZu2awbNkQDQ";
+
+    fn key() -> [u8; 32] {
+        base64::engine::general_purpose::STANDARD.decode(TEST_KEY).unwrap().try_into().unwrap()
+    }
+    fn check(code: &str) -> Result<License, String> {
+        verify_with(&key(), code, "cnvrtr", &[])
     }
 
     #[test]
-    fn supporter_codes() {
-        let signing = SigningKey::from_bytes(&[7; 32]);
-        let public = signing.verifying_key().to_bytes();
-        let code = make(&signing, "Erika Muster|2026-11-07");
-        assert_eq!(verify_with(&public, &code).as_deref(), Some("Erika Muster"));
-        assert_eq!(verify_with(&public, &format!("  {code}\n")).as_deref(), Some("Erika Muster"));
-        let standard = code.replace('-', "+").replace('_', "/") + "==";
-        assert!(verify_with(&public, &standard).is_some() || !code.contains(['-', '_']));
-        let forged = code.replacen("CNV1.", "CNV1.X", 1);
-        assert!(verify_with(&public, &forged).is_none());
-        let other = SigningKey::from_bytes(&[8; 32]);
-        assert!(verify_with(&public, &make(&other, "Erika Muster")).is_none());
-        assert!(verify_with(&public, "CNV2.a.b").is_none());
-        assert!(verify_with(&public, &(code.clone() + ".x")).is_none());
-        assert!(verify_with(&public, "").is_none());
-        assert!(verify_supporter(&code).is_none(), "Testschlüssel darf nicht als echter gelten");
+    fn spec_vectors() {
+        assert_eq!(check(V1).unwrap().name, "Erika Muster");
+        assert!(check(V1).unwrap().kind.is_empty());
+        assert_eq!(check(V2).unwrap().kind, "private");
+        assert_eq!(check(V3), Err("program:scrly".into()));
+        assert_eq!(check(V4).unwrap().seats, 0);
+        assert!(check(&format!("\n {V2} \n")).is_ok());
+        assert!(check(&(V2.replace('-', "+").replace('_', "/") + "==")).is_ok());
+        assert_eq!(check(&V2.replacen("CNV1", "CNV2", 1)), Err("invalid".into()));
+        assert_eq!(verify_with(&key(), V2, "cnvrtr", &["AW-20261202-K7QM2XPA"]), Err("invalid".into()));
+        assert!(verify_supporter(V1).is_err(), "Testschlüssel darf nicht als echter gelten");
+    }
+
+    #[test]
+    fn mail_binding() {
+        assert_eq!(mail_hash("chris@adminwerk.com", "AW-20261207-M4ILT3ST"), "4391ef19af82ca7f0db33e6c4a29901172bcd8e7e8167017297a821e40951c03");
+        assert_eq!(check(V10), Err("program:scrly".into()));
+        let l = check(V11).unwrap();
+        assert_eq!((l.kind.as_str(), l.seats), ("company", 5));
+        assert!(mail_matches(&l, " Chris@AdminWerk.com\n"));
+        assert!(!mail_matches(&l, "chris@adminwerk.systems") && !mail_matches(&l, ""));
+        assert!(mail_matches(&check(V2).unwrap(), ""), "alte Lizenz ohne Mail");
     }
 
     #[test]

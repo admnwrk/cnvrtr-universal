@@ -90,3 +90,7 @@ dialog h3 { margin: 12px 0 4px; font-size: 13px; }
 #quit-code { margin-bottom: 8px; }
 #quit-code[hidden], #code-entry[hidden] { display: none; }
 #code-entry { display: flex; flex-direction: column; gap: 8px; }
+
+/* Lizenzfenster: Mail über dem Code, Code zum Kopieren */
+#code-mail, #quit-code-mail { display: block; width: 100%; box-sizing: border-box; margin-bottom: 6px; }
+#supporter-code { width: 100%; box-sizing: border-box; resize: none; font-size: 11px; }
