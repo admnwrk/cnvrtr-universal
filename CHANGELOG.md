@@ -2,12 +2,7 @@
 
 All notable changes to Cnvrtr Universal. Detailed release notes in German are in [docs/releases/](docs/releases/).
 
-## 0.4.7 – 2026-12-08
-
-### Fixed
-- Windows build: installer lookup used an outdated version number, so the 0.4.6 release produced no downloads. 0.4.7 contains the same features as 0.4.6.
-
-## 0.4.6 – 2026-12-07
+## 0.4.6 – 2026-12-08
 
 ### Added
 - License window: enter the email address used for the purchase together with the code. Once active it shows the license (type, seats), email, order number and the code to copy; the code can be removed.

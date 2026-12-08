@@ -467,7 +467,7 @@ dependencies = [
 
 [[package]]
 name = "cnvrtr-universal"
-version = "0.4.7"
+version = "0.4.6"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
