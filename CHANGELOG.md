@@ -2,6 +2,13 @@
 
 All notable changes to Cnvrtr Universal. Detailed release notes in German are in [docs/releases/](docs/releases/).
 
+## 0.4.7 – 2026-12-10
+
+### Changed
+- The bundled engine runs on Python 3.14 instead of 3.13 on all platforms.
+- Updated Rust dependencies, including serde 1.0.230 (1.0.229 was yanked), hyper 1.13.1, webkit2gtk 3.1 and muda 0.22.2; updated Python packages idna 3.21 and PyInstaller hooks 2026.11.
+- Build workflow: install-action 2.90.19 and setup-uv 10.4.2, pinned to commit IDs.
+
 ## 0.4.6 – 2026-12-08
 
 ### Added
