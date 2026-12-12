@@ -1,9 +1,9 @@
 [project]
 name = "cnvrtr-core"
-version = "0.4.7"
+version = "0.4.8"
 description = "Cnvrtr Universal: Engine für PDF/Bild zu DOCX"
 license = "MIT"
-requires-python = ">=3.12,<3.15"
+requires-python = ">=3.12,<3.16"
 dependencies = ["pypdfium2", "pillow", "python-docx", "numpy", "odfpy", "truststore"]
 
 [dependency-groups]
