@@ -8,6 +8,7 @@ All notable changes to Cnvrtr Universal. Detailed release notes in German are in
 - Updated Rust dependencies, including tokio 1.54.2, indexmap 2.15, cookie 0.18.4 and socket2 0.6.7; built with Rust 1.100.1.
 - The bundled engine runs on Python 3.14.11. The engine also passes all tests on Python 3.15; the installers stay on 3.14 until every build dependency ships packages for 3.15.
 - Build workflow: install-action 2.91.0, pinned to its commit ID.
+- Build: pip-licenses 6.0.2 is excluded, its license-text output is broken; 6.0.1 is used.
 
 ## 0.4.7 – 2026-12-10
 

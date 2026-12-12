@@ -7,7 +7,7 @@ requires-python = ">=3.12,<3.16"
 dependencies = ["pypdfium2", "pillow", "python-docx", "numpy", "odfpy", "truststore"]
 
 [dependency-groups]
-dev = ["pyinstaller", "pip-licenses"]
+dev = ["pyinstaller", "pip-licenses!=6.0.2"]
 bench = ["rapidocr", "onnxruntime", "reportlab", "rapidfuzz"]
 
 [tool.uv]
