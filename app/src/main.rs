@@ -245,17 +245,119 @@ fn data_file(app: &AppHandle, name: &str) -> Option<PathBuf> {
     Some(app.path().app_data_dir().ok()?.join(name))
 }
 
+/// Rechnerweiter Ordner für eine vom Administrator installierte Lizenz (fest, nie aus Eingaben).
+fn machine_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    { std::env::var_os("ProgramData").map(|d| PathBuf::from(d).join("Cnvrtr")) }
+    #[cfg(target_os = "macos")]
+    { Some(PathBuf::from("/Library/Application Support/Cnvrtr")) }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    { Some(PathBuf::from("/etc/cnvrtr")) }
+}
+
+/// Datei „license“: erste Zeile Mail, zweite Zeile Code.
+const MACHINE_FILE: &str = "license";
+const MAX_INPUT: usize = 4096;
+
+/// Prüft Code und Mail; Fehler: "invalid", "mail", "program:<kennung>".
+fn check_pair(code: &str, mail: &str) -> Result<License, String> {
+    if code.len() > MAX_INPUT || mail.len() > 320 {
+        return Err("invalid".into());
+    }
+    let l = verify_supporter(code)?;
+    if !mail_matches(&l, mail) {
+        return Err("mail".into());
+    }
+    Ok(l)
+}
+
+/// Schreibt atomar: erst Nachbardatei, dann ersetzen.
+fn write_atomic(dir: &Path, name: &str, text: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let tmp = dir.join(format!("{name}.new"));
+    std::fs::write(&tmp, text)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))?;
+    }
+    std::fs::rename(&tmp, dir.join(name))
+}
+
+fn machine_license() -> Option<(License, String, String)> {
+    let text = std::fs::read_to_string(machine_dir()?.join(MACHINE_FILE)).ok()?;
+    if text.len() > MAX_INPUT * 2 {
+        return None;
+    }
+    let mut lines = text.lines();
+    let mail = lines.next()?.trim().to_string();
+    let code = lines.next()?.trim().to_string();
+    let l = check_pair(&code, &mail).ok()?;
+    Some((l, code, mail))
+}
+
 /// Gespeicherter Code mit Mail, beim Start erneut geprüft (passt die Mail nicht, gilt er als nicht eingetragen).
+/// Eine eigene Eingabe des Benutzers hat Vorrang vor der rechnerweiten Lizenz.
 fn stored_supporter(app: &AppHandle) -> Option<(License, String, String)> {
+    user_license(app).or_else(machine_license)
+}
+
+fn user_license(app: &AppHandle) -> Option<(License, String, String)> {
     let code = std::fs::read_to_string(data_file(app, "supporter-code")?).ok()?;
     let mail = data_file(app, "supporter-mail").and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
     let l = verify_supporter(&code).ok()?;
     mail_matches(&l, &mail).then(|| (l, code.trim().to_string(), mail.trim().to_string()))
 }
 
+/// Kommandozeile für Administratoren, ohne Fenster:
+///   --install-license --email <mail> --code <code>   rechnerweit eintragen (Exit 0)
+///   --remove-license                                 rechnerweite Lizenz entfernen
+/// Exit-Codes: 0 ok, 2 Aufruf falsch, 3 Code ungültig, 4 Mail passt nicht, 5 anderes Programm, 6 Schreibfehler.
+fn license_cli(args: &[String]) -> Option<i32> {
+    match args.first().map(String::as_str) {
+        Some("--install-license") => {}
+        Some("--remove-license") if args.len() == 1 => {
+            let Some(dir) = machine_dir() else { return Some(6) };
+            return Some(match std::fs::remove_file(dir.join(MACHINE_FILE)) {
+                Ok(()) => { println!("Lizenz entfernt."); 0 }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+                Err(e) => { eprintln!("Entfernen fehlgeschlagen: {e}"); 6 }
+            });
+        }
+        Some("--remove-license") => return Some(2),
+        _ => return None,
+    }
+    let (mut mail, mut code) = (None, None);
+    let mut rest = args[1..].iter();
+    while let Some(flag) = rest.next() {
+        let slot = match flag.as_str() { "--email" => &mut mail, "--code" => &mut code, _ => return Some(2) };
+        match rest.next() {
+            Some(v) if slot.is_none() => *slot = Some(v.trim().to_string()),
+            _ => return Some(2),
+        }
+    }
+    let (Some(mail), Some(code)) = (mail, code) else {
+        eprintln!("Aufruf: --install-license --email <mail> --code <code>");
+        return Some(2);
+    };
+    let l = match check_pair(&code, &mail) {
+        Ok(l) => l,
+        Err(e) if e == "mail" => { eprintln!("Die E-Mail-Adresse passt nicht zum Code."); return Some(4) }
+        Err(e) if e.starts_with("program:") => { eprintln!("Der Code gilt für ein anderes Programm."); return Some(5) }
+        Err(_) => { eprintln!("Der Code ist ungültig."); return Some(3) }
+    };
+    let Some(dir) = machine_dir() else { return Some(6) };
+    if let Err(e) = write_atomic(&dir, MACHINE_FILE, &format!("{mail}\n{code}\n")) {
+        eprintln!("Schreiben nach {} fehlgeschlagen (Administratorrechte?): {e}", dir.display());
+        return Some(6);
+    }
+    println!("Lizenz installiert: {} ({}, {} Plätze, Bestellung {})", l.name, l.kind, l.seats, l.order);
+    Some(0)
+}
+
 fn supporter_out((l, code, mail): (License, String, String)) -> Value {
     serde_json::json!({"name": l.name, "kind": l.kind, "program": l.program, "seats": l.seats, "order": l.order,
-                       "code": code, "mail": mail})
+                       "code": code, "mail": mail, "managed": false})
 }
 
 /// Erlaubt das Beenden ohne erneuten Hinweis.
@@ -312,23 +414,24 @@ fn cancel(job: State<Job>) {
 
 #[tauri::command]
 fn supporter(app: AppHandle) -> Option<Value> {
-    stored_supporter(&app).map(supporter_out)
+    if let Some(l) = user_license(&app) {
+        return Some(supporter_out(l));
+    }
+    machine_license().map(|l| {
+        let mut v = supporter_out(l);
+        v["managed"] = Value::Bool(true);
+        v
+    })
 }
 
 /// Prüft Code und Mail und speichert beides. Fehler: "invalid", "mail", "program:<kennung>".
 #[tauri::command]
 fn activate_supporter(app: AppHandle, code: String, mail: String) -> Result<Value, String> {
-    let l = verify_supporter(&code)?;
-    if !mail_matches(&l, &mail) {
-        return Err("mail".into());
-    }
+    let l = check_pair(&code, &mail)?;
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    // Erst Nachbardatei, dann ersetzen: nie halb geschriebener Inhalt; ungültige Codes kommen nie bis hier
+    // Ungültige Codes kommen nie bis hier
     for (name, text) in [("supporter-mail", mail.trim()), ("supporter-code", code.trim())] {
-        let tmp = dir.join(format!("{name}.new"));
-        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, dir.join(name)).map_err(|e| e.to_string())?;
+        write_atomic(&dir, name, text).map_err(|e| e.to_string())?;
     }
     Ok(supporter_out((l, code.trim().to_string(), mail.trim().to_string())))
 }
@@ -444,6 +547,10 @@ fn reveal_document(app: AppHandle, path: String) -> Result<(), String> {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = license_cli(&args) {
+        std::process::exit(code);
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -514,6 +621,21 @@ mod tests {
     }
     fn check(code: &str) -> Result<License, String> {
         verify_with(&key(), code, "cnvrtr", &[])
+    }
+
+    #[test]
+    fn license_cli_arguments() {
+        let a = |v: &[&str]| license_cli(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(a(&[]), None, "ohne Lizenzbefehl startet die App normal");
+        assert_eq!(a(&["datei.pdf"]), None);
+        assert_eq!(a(&["--install-license"]), Some(2));
+        assert_eq!(a(&["--install-license", "--email", "a@b.c"]), Some(2));
+        assert_eq!(a(&["--install-license", "--email", "a@b.c", "--email", "x@y.z", "--code", "C"]), Some(2));
+        assert_eq!(a(&["--install-license", "--email", "a@b.c", "--code", "C", "--seats", "9"]), Some(2));
+        assert_eq!(a(&["--install-license", "--email", "a@b.c", "--code"]), Some(2));
+        assert_eq!(a(&["--install-license", "--email", "a@b.c", "--code", "CNV1.x.y"]), Some(3));
+        assert_eq!(a(&["--install-license", "--email", "a@b.c", "--code", &"A".repeat(5000)]), Some(3));
+        assert_eq!(a(&["--remove-license", "--force"]), Some(2));
     }
 
     #[test]

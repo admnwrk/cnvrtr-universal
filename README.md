@@ -52,6 +52,23 @@ Under **Settings → Text → Fonts** you set the font, size and bold for each l
 - A document stores only the **name** of a font, not the font itself. Whoever opens it sees the font only if it is installed on their computer too; otherwise Word or LibreOffice substitutes a similar one.
 - With a Word template active, these settings are greyed out: the template's styles decide. They apply again for RTF and ODT or once the template is removed.
 
+## Deploying with a license (administrators)
+
+Cnvrtr Universal can be rolled out silently with the license already installed. You need the email address used for the purchase and the license code from the order confirmation. The license then applies to every user on that computer.
+
+| System | Command |
+|---|---|
+| Windows (Setup) | `Cnvrtr-Universal-Windows-x64-Setup.exe /S /ALLUSERS /EMAIL=buyer@example.com /CODE=CNV1.…` |
+| Windows (MSI) | `msiexec /i Cnvrtr-Universal-Windows-x64.msi /qn EMAIL=buyer@example.com CODE=CNV1.…` |
+| macOS (as root, after installing the app) | `"/Applications/Cnvrtr Universal.app/Contents/MacOS/cnvrtr-universal" --install-license --email buyer@example.com --code CNV1.…` |
+| Linux (as root, after installing the package) | `cnvrtr-universal --install-license --email buyer@example.com --code CNV1.…` |
+
+- The app checks the code and the email address before anything is written. If they do not match, nothing is stored: the Setup ends with exit code 10, the MSI fails, and `--install-license` returns 3 (invalid code), 4 (email does not match), 5 (code for another program), 6 (could not write, admin rights missing) or 2 (wrong arguments).
+- The license is stored in `%ProgramData%\Cnvrtr\license` (Windows), `/Library/Application Support/Cnvrtr/license` (macOS) or `/etc/cnvrtr/license` (Linux). A tool such as Intune, Jamf or Ansible can also place this file directly: first line the email address, second line the code.
+- `--remove-license` removes it again. Users see "Installed for this computer by your administrator" and cannot remove it; a code a user enters themselves takes precedence.
+- The code is checked offline. Cnvrtr Universal does not count seats and sends nothing anywhere.
+- License tiers: Private License (1 person), Company License (2–49), Enterprise Unlimited (50 and more).
+
 ## OCR languages
 
 | | Languages |

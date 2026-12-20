@@ -53,6 +53,23 @@ Unter **Einstellungen → Text → Schriften** legst Du Schrift, Größe und Fet
 - Ein Dokument speichert nur den **Namen** einer Schrift, nicht die Schrift selbst. Wer es öffnet, sieht sie nur, wenn sie auch bei ihm installiert ist; sonst setzt Word oder LibreOffice eine ähnliche ein.
 - Ist eine Word-Vorlage aktiv, sind diese Angaben ausgegraut: Dann bestimmen die Formatvorlagen der Vorlage. Sie gelten wieder für RTF und ODT oder sobald die Vorlage entfernt ist.
 
+## Verteilen mit Lizenz (Administratoren)
+
+Cnvrtr Universal lässt sich still verteilen, mit der Lizenz gleich dabei. Du brauchst die E-Mail-Adresse des Kaufs und den Lizenzcode aus der Bestellbestätigung. Die Lizenz gilt dann für alle Benutzer des Rechners.
+
+| System | Befehl |
+|---|---|
+| Windows (Setup) | `Cnvrtr-Universal-Windows-x64-Setup.exe /S /ALLUSERS /EMAIL=kaeufer@example.com /CODE=CNV1.…` |
+| Windows (MSI) | `msiexec /i Cnvrtr-Universal-Windows-x64.msi /qn EMAIL=kaeufer@example.com CODE=CNV1.…` |
+| macOS (als root, nach Installation der App) | `"/Applications/Cnvrtr Universal.app/Contents/MacOS/cnvrtr-universal" --install-license --email kaeufer@example.com --code CNV1.…` |
+| Linux (als root, nach Installation des Pakets) | `cnvrtr-universal --install-license --email kaeufer@example.com --code CNV1.…` |
+
+- Die App prüft Code und E-Mail-Adresse, bevor etwas geschrieben wird. Passen sie nicht, wird nichts gespeichert: Das Setup endet mit Exit-Code 10, die MSI-Installation schlägt fehl, und `--install-license` liefert 3 (Code ungültig), 4 (E-Mail passt nicht), 5 (Code für ein anderes Programm), 6 (Schreiben nicht möglich, Administratorrechte fehlen) oder 2 (Aufruf falsch).
+- Die Lizenz liegt in `%ProgramData%\Cnvrtr\license` (Windows), `/Library/Application Support/Cnvrtr/license` (macOS) bzw. `/etc/cnvrtr/license` (Linux). Werkzeuge wie Intune, Jamf oder Ansible können diese Datei auch direkt ablegen: erste Zeile die E-Mail-Adresse, zweite Zeile der Code.
+- `--remove-license` entfernt sie wieder. Benutzer sehen „Vom Administrator für diesen Rechner installiert“ und können sie nicht entfernen; ein selbst eingegebener Code hat Vorrang.
+- Der Code wird offline geprüft. Cnvrtr Universal zählt keine Plätze und sendet nichts.
+- Lizenzstufen: Private License (1 Person), Company License (2–49), Enterprise Unlimited (ab 50).
+
 ## Sprachen der Texterkennung
 
 | | Sprachen |

@@ -137,6 +137,9 @@ function renderSupporter() {
   $("supporter-mail").textContent = supporter.mail || "–";
   $("supporter-order").textContent = supporter.order || "–";
   $("supporter-code").value = supporter.code;
+  // Vom Administrator installiert: entfernen kann sie nur er (--remove-license)
+  $("supporter-managed").hidden = !supporter.managed;
+  $("code-remove").hidden = Boolean(supporter.managed);
 }
 
 /** Prüft Code und Mail in Rust; true bei Erfolg. */

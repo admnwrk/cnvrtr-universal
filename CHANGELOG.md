@@ -2,6 +2,15 @@
 
 All notable changes to Cnvrtr Universal. Detailed release notes in German are in [docs/releases/](docs/releases/).
 
+## Unreleased
+
+### Added
+- Silent deployment with a license: `Setup.exe /S /ALLUSERS /EMAIL=… /CODE=…`, `msiexec … EMAIL=… CODE=…` and `--install-license --email … --code …` on macOS and Linux. The license is checked before it is stored and then applies to every user of the computer; `--remove-license` removes it.
+- The Windows Setup can install for all users (`/ALLUSERS`) or the current user.
+
+### Changed
+- The license tier formerly shown as "Big Company License" is now called "Enterprise Unlimited".
+
 ## 0.4.8 – 2026-12-12
 
 ### Changed
