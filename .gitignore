@@ -9,3 +9,4 @@ spike/private/
 .DS_Store
 *.traineddata
 docs/intern/
+dist-deploy/

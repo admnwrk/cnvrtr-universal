@@ -5,7 +5,7 @@ All notable changes to Cnvrtr Universal. Detailed release notes in German are in
 ## Unreleased
 
 ### Added
-- Silent deployment with a license: `Setup.exe /S /ALLUSERS /EMAIL=… /CODE=…`, `msiexec … EMAIL=… CODE=…` and `--install-license --email … --code …` on macOS and Linux. The license is checked before it is stored and then applies to every user of the computer; `--remove-license` removes it.
+- Deploy version for silent deployment with a license: `Setup.exe /S /ALLUSERS /EMAIL=… /CODE=…`, `msiexec … EMAIL=… CODE=…` and `--install-license --email … --code …` on macOS and Linux. The license is checked before it is stored and then applies to every user of the computer; `--remove-license` removes it. Only Company and Unlimited Licenses can be installed for the whole computer (exit code 7 otherwise). The deploy version is built with every release and uploaded to adminwerk.com for buyers of those licenses; the public installers on GitHub do not have these switches.
 - The Windows Setup can install for all users (`/ALLUSERS`) or the current user.
 
 ### Changed

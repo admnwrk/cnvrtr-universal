@@ -145,6 +145,8 @@ jobs:
           # Tauri notarisiert, wenn APPLE_API_KEY_PATH (aus dem Schritt davor) und diese beiden gesetzt sind.
           APPLE_API_KEY: ${{ runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_API_KEY_ID || '' }}
           APPLE_API_ISSUER: ${{ runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v') && secrets.APPLE_API_ISSUER || '' }}
+          # Deploy-Variante (rechnerweite Lizenz, /EMAIL /CODE) nur bei Tags; sie geht nach adminwerk.com, nicht ins Release.
+          CNVRTR_DEPLOY: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '' }}
         run: |
           unset TESSDATA_PREFIX
           [ -n "$APPLE_API_KEY_PATH" ] || unset APPLE_API_KEY APPLE_API_ISSUER
@@ -167,7 +169,9 @@ jobs:
       - name: Tests App
         # Erst nach dem Bauen: Tauri prüft beim Kompilieren, ob build/stage/ existiert.
         working-directory: app
-        run: cargo test --locked
+        run: |
+          cargo test --locked
+          cargo test --locked --features deploy
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -175,6 +179,14 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 30
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: deploy-${{ runner.os }}
+          path: dist-deploy/*
+          if-no-files-found: error
+          retention-days: 7
 
   release:
     name: Release-Entwurf
@@ -189,6 +201,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
+          pattern: cnvrtr-*
           merge-multiple: true
 
       - name: Feste Dateinamen und Prüfsummen
@@ -218,3 +231,60 @@ jobs:
           notes="docs/releases/$TAG.md"
           [ -f "$notes" ] || notes=/dev/null
           gh release create "$TAG" dist/* --draft --title "Cnvrtr Universal ${TAG#v}" --notes-file "$notes"
+
+  deploy:
+    name: Deploy-Variante nach adminwerk.com
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: deploy
+          pattern: deploy-*
+          merge-multiple: true
+
+      - name: Feste Dateinamen und Prüfsummen
+        working-directory: deploy
+        run: |
+          rm -f ./*.sha256
+          rename() {
+            set -- $1 "$2"
+            [ "$#" -eq 2 ] && [ -f "$1" ] || { echo "::error::Erwartet genau eine Datei für $2"; exit 1; }
+            mv "$1" "$2"
+          }
+          rename "*-setup.exe" Cnvrtr-Universal-Deploy-Windows-x64-Setup.exe
+          rename "*.msi" Cnvrtr-Universal-Deploy-Windows-x64.msi
+          rename "*.deb" Cnvrtr-Universal-Deploy-Linux-amd64.deb
+          rename "*.AppImage" Cnvrtr-Universal-Deploy-Linux-x86_64.AppImage
+          rename "*.dmg" Cnvrtr-Universal-Deploy-macOS-arm64.dmg
+          sha256sum Cnvrtr-Universal-Deploy-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Hochladen und veröffentlichen
+        # Schnittstelle von Centerstage: PUT je Datei (max. 300 MB, Hash im Header), dann POST publish mit SHA256SUMS.
+        # Token nur als Secret; ohne Secret wird nichts hochgeladen, der Lauf bleibt grün.
+        env:
+          TOKEN: ${{ secrets.ADMINWERK_DEPLOY_TOKEN }}
+          BASE: https://adminwerk.com/api/shop/deploy/cnvrtr
+          TAG: ${{ github.ref_name }}
+        working-directory: deploy
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::ADMINWERK_DEPLOY_TOKEN fehlt, Deploy-Variante nicht hochgeladen."
+            exit 0
+          fi
+          version="${TAG#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unerwartete Version $version"; exit 1; }
+          api() { curl --fail-with-body --silent --show-error --proto '=https' --tlsv1.2 \
+                    --retry 3 --retry-delay 10 --max-time 1800 -H "Authorization: Bearer $TOKEN" "$@"; echo; }
+          for f in Cnvrtr-Universal-Deploy-*; do
+            echo "==> $f"
+            api -X PUT -H "Content-Type: application/octet-stream" \
+                -H "X-Content-SHA256: $(sha256sum "$f" | cut -d' ' -f1)" \
+                --data-binary "@$f" "$BASE/$version/$f"
+          done
+          echo "==> veröffentlichen"
+          api -X POST -H "Content-Type: text/plain" --data-binary @SHA256SUMS "$BASE/$version/publish"

@@ -181,8 +181,8 @@ def licenses(native: list[str]) -> None:
     (STAGE / "THIRD_PARTY_LICENSES.txt").write_text("\n".join(report), encoding="utf-8")
 
 
-def collect(version: str) -> None:
-    DIST.mkdir(exist_ok=True)
+def collect(version: str, dist: Path = DIST) -> None:
+    dist.mkdir(exist_ok=True)
     bundle = ROOT / "app" / "target" / "release" / "bundle"
     patterns = {"Darwin": ["dmg/*.dmg"], "Linux": ["deb/*.deb", "appimage/*.AppImage"],
                 "Windows": ["nsis/*.exe", "msi/*.msi"]}[SYSTEM]
@@ -190,7 +190,7 @@ def collect(version: str) -> None:
     if not found:
         sys.exit(f"Keine Installer unter {bundle} gefunden.")
     for file in found:
-        target = DIST / file.name.replace(" ", "-")
+        target = dist / file.name.replace(" ", "-")
         shutil.copy2(file, target)
         digest = hashlib.sha256(target.read_bytes()).hexdigest()
         Path(f"{target}.sha256").write_text(f"{digest}  {target.name}\n", encoding="utf-8")
@@ -244,6 +244,13 @@ def main() -> None:
 
     step("Ergebnis")
     collect(version)
+
+    # Deploy-Variante mit rechnerweiter Lizenz und Installer-Schaltern; nicht im öffentlichen Release.
+    if os.environ.get("CNVRTR_DEPLOY") == "1":
+        step("Deploy-Variante bauen")
+        run(*cli, "build", "--features", "deploy", "--config", "tauri.deploy.conf.json", cwd=ROOT / "app")
+        step("Ergebnis Deploy-Variante")
+        collect(version, ROOT / "dist-deploy")
 
 
 if __name__ == "__main__":

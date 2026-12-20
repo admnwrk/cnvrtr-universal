@@ -245,6 +245,7 @@ fn data_file(app: &AppHandle, name: &str) -> Option<PathBuf> {
     Some(app.path().app_data_dir().ok()?.join(name))
 }
 
+#[cfg_attr(not(feature = "deploy"), allow(dead_code))]
 /// Rechnerweiter Ordner für eine vom Administrator installierte Lizenz (fest, nie aus Eingaben).
 fn machine_dir() -> Option<PathBuf> {
     #[cfg(windows)]
@@ -256,6 +257,7 @@ fn machine_dir() -> Option<PathBuf> {
 }
 
 /// Datei „license“: erste Zeile Mail, zweite Zeile Code.
+#[cfg_attr(not(feature = "deploy"), allow(dead_code))]
 const MACHINE_FILE: &str = "license";
 const MAX_INPUT: usize = 4096;
 
@@ -284,6 +286,17 @@ fn write_atomic(dir: &Path, name: &str, text: &str) -> std::io::Result<()> {
     std::fs::rename(&tmp, dir.join(name))
 }
 
+/// Rechnerweit nur Company und Unlimited: eine Single License gilt für eine Person, eine Spende für niemanden.
+fn machine_allowed(l: &License) -> bool {
+    matches!(l.kind.as_str(), "company" | "enterprise")
+}
+
+#[cfg(not(feature = "deploy"))]
+fn machine_license() -> Option<(License, String, String)> {
+    None
+}
+
+#[cfg(feature = "deploy")]
 fn machine_license() -> Option<(License, String, String)> {
     let text = std::fs::read_to_string(machine_dir()?.join(MACHINE_FILE)).ok()?;
     if text.len() > MAX_INPUT * 2 {
@@ -293,7 +306,7 @@ fn machine_license() -> Option<(License, String, String)> {
     let mail = lines.next()?.trim().to_string();
     let code = lines.next()?.trim().to_string();
     let l = check_pair(&code, &mail).ok()?;
-    Some((l, code, mail))
+    machine_allowed(&l).then_some((l, code, mail))
 }
 
 /// Gespeicherter Code mit Mail, beim Start erneut geprüft (passt die Mail nicht, gilt er als nicht eingetragen).
@@ -312,7 +325,14 @@ fn user_license(app: &AppHandle) -> Option<(License, String, String)> {
 /// Kommandozeile für Administratoren, ohne Fenster:
 ///   --install-license --email <mail> --code <code>   rechnerweit eintragen (Exit 0)
 ///   --remove-license                                 rechnerweite Lizenz entfernen
-/// Exit-Codes: 0 ok, 2 Aufruf falsch, 3 Code ungültig, 4 Mail passt nicht, 5 anderes Programm, 6 Schreibfehler.
+/// Exit-Codes: 0 ok, 2 Aufruf falsch, 3 Code ungültig, 4 Mail passt nicht, 5 anderes Programm, 6 Schreibfehler,
+/// 7 Lizenz gilt für eine Person (Single License oder Spende).
+#[cfg(not(feature = "deploy"))]
+fn license_cli(_args: &[String]) -> Option<i32> {
+    None
+}
+
+#[cfg(feature = "deploy")]
 fn license_cli(args: &[String]) -> Option<i32> {
     match args.first().map(String::as_str) {
         Some("--install-license") => {}
@@ -346,6 +366,10 @@ fn license_cli(args: &[String]) -> Option<i32> {
         Err(e) if e.starts_with("program:") => { eprintln!("Der Code gilt für ein anderes Programm."); return Some(5) }
         Err(_) => { eprintln!("Der Code ist ungültig."); return Some(3) }
     };
+    if !machine_allowed(&l) {
+        eprintln!("Diese Lizenz gilt für eine Person und lässt sich nicht für alle Benutzer installieren.");
+        return Some(7);
+    }
     let Some(dir) = machine_dir() else { return Some(6) };
     if let Err(e) = write_atomic(&dir, MACHINE_FILE, &format!("{mail}\n{code}\n")) {
         eprintln!("Schreiben nach {} fehlgeschlagen (Administratorrechte?): {e}", dir.display());
@@ -623,6 +647,22 @@ mod tests {
         verify_with(&key(), code, "cnvrtr", &[])
     }
 
+    #[test]
+    fn machine_only_company_and_unlimited() {
+        assert!(!machine_allowed(&check(V1).unwrap()), "Spende");
+        assert!(!machine_allowed(&check(V2).unwrap()), "Single License");
+        assert!(machine_allowed(&check(V11).unwrap()), "Company License");
+        assert!(machine_allowed(&check(V4).unwrap()), "Unlimited License");
+    }
+
+    #[cfg(not(feature = "deploy"))]
+    #[test]
+    fn public_build_has_no_license_switches() {
+        assert_eq!(license_cli(&["--install-license".into()]), None);
+        assert!(machine_license().is_none());
+    }
+
+    #[cfg(feature = "deploy")]
     #[test]
     fn license_cli_arguments() {
         let a = |v: &[&str]| license_cli(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());

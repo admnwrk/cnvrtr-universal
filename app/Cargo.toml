@@ -4,6 +4,10 @@ version = "0.4.8"
 license = "MIT"
 edition = "2021"
 
+[features]
+# Deploy-Variante: rechnerweite Lizenz und --install-license (nur für Käufer von Company/Unlimited)
+deploy = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

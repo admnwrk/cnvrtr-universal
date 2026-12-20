@@ -1,0 +1,18 @@
+{
+  "bundle": {
+    "windows": {
+      "nsis": {
+        "installMode": "both",
+        "installerHooks": "windows/hooks.nsh"
+      },
+      "wix": {
+        "fragmentPaths": [
+          "windows/license.wxs"
+        ],
+        "componentRefs": [
+          "CnvrtrLicenseHook"
+        ]
+      }
+    }
+  }
+}
