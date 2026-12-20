@@ -67,7 +67,7 @@ Cnvrtr Universal can be rolled out silently with the license already installed. 
 - The license is stored in `%ProgramData%\Cnvrtr\license` (Windows), `/Library/Application Support/Cnvrtr/license` (macOS) or `/etc/cnvrtr/license` (Linux). A tool such as Intune, Jamf or Ansible can also place this file directly: first line the email address, second line the code.
 - `--remove-license` removes it again. Users see "Installed for this computer by your administrator" and cannot remove it; a code a user enters themselves takes precedence.
 - The code is checked offline. Cnvrtr Universal does not count seats and sends nothing anywhere.
-- License tiers: Private License (1 person), Company License (2–49), Enterprise Unlimited (50 and more).
+- License tiers: Single License (1 person), Company License (2–49), Unlimited License (50 and more).
 
 ## OCR languages
 

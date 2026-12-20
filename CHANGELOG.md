@@ -9,7 +9,7 @@ All notable changes to Cnvrtr Universal. Detailed release notes in German are in
 - The Windows Setup can install for all users (`/ALLUSERS`) or the current user.
 
 ### Changed
-- The license tier formerly shown as "Big Company License" is now called "Enterprise Unlimited".
+- License tiers are now shown as Single License, Company License and Unlimited License (formerly Private License and Big Company License).
 
 ## 0.4.8 – 2026-12-12
 

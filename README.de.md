@@ -68,7 +68,7 @@ Cnvrtr Universal lässt sich still verteilen, mit der Lizenz gleich dabei. Du br
 - Die Lizenz liegt in `%ProgramData%\Cnvrtr\license` (Windows), `/Library/Application Support/Cnvrtr/license` (macOS) bzw. `/etc/cnvrtr/license` (Linux). Werkzeuge wie Intune, Jamf oder Ansible können diese Datei auch direkt ablegen: erste Zeile die E-Mail-Adresse, zweite Zeile der Code.
 - `--remove-license` entfernt sie wieder. Benutzer sehen „Vom Administrator für diesen Rechner installiert“ und können sie nicht entfernen; ein selbst eingegebener Code hat Vorrang.
 - Der Code wird offline geprüft. Cnvrtr Universal zählt keine Plätze und sendet nichts.
-- Lizenzstufen: Private License (1 Person), Company License (2–49), Enterprise Unlimited (ab 50).
+- Lizenzstufen: Single License (1 Person), Company License (2–49), Unlimited License (ab 50).
 
 ## Sprachen der Texterkennung
 
