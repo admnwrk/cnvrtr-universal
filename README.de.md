@@ -55,6 +55,8 @@ Unter **Einstellungen → Text → Schriften** legst Du Schrift, Größe und Fet
 
 ## Verteilen mit Lizenz (Administratoren)
 
+Ausführliche Anleitung für Administratoren: [adminwerk.com/programme/cnvrtr/deployment](https://adminwerk.com/programme/cnvrtr/deployment/)
+
 Cnvrtr Universal lässt sich still verteilen, mit der Lizenz gleich dabei. Du brauchst die E-Mail-Adresse des Kaufs und den Lizenzcode aus der Bestellbestätigung. Die Lizenz gilt dann für alle Benutzer des Rechners.
 
 | System | Befehl |

@@ -54,6 +54,8 @@ Under **Settings → Text → Fonts** you set the font, size and bold for each l
 
 ## Deploying with a license (administrators)
 
+Full guide for administrators: [adminwerk.com/en/programme/cnvrtr/deployment](https://adminwerk.com/en/programme/cnvrtr/deployment/)
+
 Cnvrtr Universal can be rolled out silently with the license already installed. You need the email address used for the purchase and the license code from the order confirmation. The license then applies to every user on that computer.
 
 | System | Command |
