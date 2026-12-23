@@ -1,0 +1,4 @@
+[toolchain]
+# Fest, damit jeder Build mit demselben Compiler läuft; beim Update gezielt anheben.
+channel = "1.100.1"
+profile = "minimal"

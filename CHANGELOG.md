@@ -8,6 +8,16 @@ All notable changes to Cnvrtr Universal. Detailed release notes in German are in
 - Deploy version for silent deployment with a license: `Setup.exe /S /ALLUSERS /EMAIL=… /CODE=…`, `msiexec … EMAIL=… CODE=…` and `--install-license --email … --code …` on macOS and Linux. The license is checked before it is stored and then applies to every user of the computer; `--remove-license` removes it. Only Company and Unlimited Licenses can be installed for the whole computer (exit code 7 otherwise). The deploy version is built with every release and uploaded to adminwerk.com for buyers of those licenses; the public installers on GitHub do not have these switches.
 - The Windows Setup can install for all users (`/ALLUSERS`) or the current user.
 
+### Security
+- Machine-wide license on Windows: the license folder in ProgramData is recreated with restricted permissions and checked for links before writing, so a prepared folder can no longer redirect the installer's write. Temporary files get random names and are never written through an existing link.
+- The Setup passes email and code to the app through environment variables instead of a command line; `/CODEFILE=`, MSI `CODEFILE` and `--code-file` read the code from a file. Machine-wide licenses need the email binding.
+- Limits against crafted input: Word templates (50 MB unpacked, 2000 parts, compression ratio), PDF merging (200 files, 1000 pages), language downloads (40 MB, HTTPS-only redirects, streamed checksum).
+- The click-free self-test (`CNVRTR_SMOKE`) is only compiled into test builds.
+- User license files are readable by the owner only.
+- Builds use a fixed Rust version (1.100.1), check the Tesseract version, list SHA-256 checksums of all bundled binaries and publish GitHub build provenance attestations for the installers.
+- Updated pypdfium2 5.16.0, Tesseract 5.5.6, jpeg-turbo 3.2.2 and further Python and Rust dependencies.
+- Findings and their status are kept in [docs/PRUEFBUCH.md](docs/PRUEFBUCH.md).
+
 ### Changed
 - License tiers are now shown as Single License, Company License and Unlimited License (formerly Private License and Big Company License).
 

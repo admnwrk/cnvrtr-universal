@@ -181,6 +181,16 @@ def licenses(native: list[str]) -> None:
     (STAGE / "THIRD_PARTY_LICENSES.txt").write_text("\n".join(report), encoding="utf-8")
 
 
+def manifest() -> None:
+    """SHA-256 aller mitgelieferten Tesseract-Dateien: im Build-Log und im Paket nachvollziehbar,
+    welche Binaries aus brew/choco/PPA übernommen wurden."""
+    root = STAGE / "tesseract"
+    lines = [f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.relative_to(root).as_posix()}"
+             for f in sorted(root.rglob("*")) if f.is_file() and f.parent.name != "tessdata"]
+    (STAGE / "BUNDLED_SHA256.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(f"    {line}" for line in lines))
+
+
 def collect(version: str, dist: Path = DIST) -> None:
     dist.mkdir(exist_ok=True)
     bundle = ROOT / "app" / "target" / "release" / "bundle"
@@ -211,6 +221,12 @@ def main() -> None:
     native = bundler(exe, STAGE / "tesseract")
     print(f"    {exe} mit {len(native)} Bibliotheken")
 
+    shown = subprocess.run([str(exe), "--version"], capture_output=True, text=True)
+    version_line = (shown.stdout or shown.stderr).strip().splitlines()[0]
+    print(f"    {version_line}")
+    if not re.match(r"tesseract v?5\.", version_line):
+        sys.exit(f"Unerwartete Tesseract-Version: {version_line}")
+
     step("Sprachdaten laden: " + ", ".join(LANGS))
     tessdata(STAGE / "tesseract" / "tessdata")
 
@@ -238,6 +254,9 @@ def main() -> None:
 
     step("Lizenzen erfassen")
     licenses(native)
+
+    step("Prüfsummen der mitgelieferten Binaries")
+    manifest()
 
     step("App bauen (beim ersten Mal mehrere Minuten)")
     run(*cli, "build", cwd=ROOT / "app")

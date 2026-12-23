@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
@@ -273,22 +273,93 @@ fn check_pair(code: &str, mail: &str) -> Result<License, String> {
     Ok(l)
 }
 
-/// Schreibt atomar: erst Nachbardatei, dann ersetzen.
-fn write_atomic(dir: &Path, name: &str, text: &str) -> std::io::Result<()> {
+/// Schreibt atomar: neue Nachbardatei mit Zufallsnamen (create_new folgt keinem vorhandenen Link und
+/// schlägt fehl, wenn der Name schon existiert), dann ersetzen. `mode` gilt unter Unix.
+fn write_atomic(dir: &Path, name: &str, text: &str, mode: u32) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    let tmp = dir.join(format!("{name}.new"));
-    std::fs::write(&tmp, text)?;
+    let nonce: u64 = {
+        use std::hash::{BuildHasher, Hasher};
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        h.finish()
+    };
+    let tmp = dir.join(format!(".{name}.{nonce:016x}.new"));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))?;
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(mode).custom_flags(libc_nofollow());
     }
-    std::fs::rename(&tmp, dir.join(name))
+    #[cfg(not(unix))]
+    let _ = mode;
+    let result = options.open(&tmp).and_then(|mut f| {
+        f.write_all(text.as_bytes())?;
+        f.sync_all()
+    });
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    std::fs::rename(&tmp, dir.join(name)).inspect_err(|_| { let _ = std::fs::remove_file(&tmp); })
 }
 
+/// O_NOFOLLOW ohne libc-Abhängigkeit (Werte aus den Systemheadern).
+#[cfg(unix)]
+fn libc_nofollow() -> i32 {
+    if cfg!(target_os = "macos") { 0x0100 } else { 0o400000 }
+}
+
+/// Rechnerweiter Ordner: darf nie ein Link sein. Unter Windows dürfen normale Benutzer in
+/// %ProgramData% Ordner anlegen; ein vorab angelegter oder umgebogener Ordner wird darum
+/// entfernt, neu angelegt und auf Administratoren/SYSTEM (Vollzugriff) und Benutzer (Lesen) beschränkt.
+#[cfg(feature = "deploy")]
+fn prepare_machine_dir(dir: &Path) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind};
+    #[cfg(windows)]
+    {
+        if let Ok(meta) = std::fs::symlink_metadata(dir) {
+            if meta.file_type().is_symlink() || !meta.is_dir() {
+                std::fs::remove_dir(dir).or_else(|_| std::fs::remove_file(dir))?;
+            } else {
+                std::fs::remove_dir_all(dir)?;
+            }
+        }
+        std::fs::create_dir(dir)?; // schlägt fehl, falls jemand den Ordner inzwischen wieder angelegt hat
+        let system_root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+        let icacls = system_root.join("System32").join("icacls.exe");
+        let status = Command::new(icacls)
+            .arg(dir)
+            .args(["/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX"])
+            .stdout(Stdio::null()).stderr(Stdio::null()).status()?;
+        if !status.success() {
+            return Err(Error::new(ErrorKind::PermissionDenied, "Rechte für den Lizenzordner ließen sich nicht setzen"));
+        }
+    }
+    #[cfg(unix)]
+    {
+        if let Ok(meta) = std::fs::symlink_metadata(dir) {
+            if meta.file_type().is_symlink() || !meta.is_dir() {
+                return Err(Error::new(ErrorKind::InvalidInput, "Lizenzordner ist kein echter Ordner"));
+            }
+        } else {
+            std::fs::create_dir_all(dir)?;
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755))?;
+        }
+    }
+    let meta = std::fs::symlink_metadata(dir)?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err(Error::new(ErrorKind::InvalidInput, "Lizenzordner ist kein echter Ordner"));
+    }
+    Ok(())
+}
+
+#[cfg_attr(not(feature = "deploy"), allow(dead_code))]
 /// Rechnerweit nur Company und Unlimited: eine Single License gilt für eine Person, eine Spende für niemanden.
+/// Außerdem nur Codes mit Mail-Bindung (Feld 7): ältere Codes ohne sie gelten mit jeder Adresse.
 fn machine_allowed(l: &License) -> bool {
-    matches!(l.kind.as_str(), "company" | "enterprise")
+    matches!(l.kind.as_str(), "company" | "enterprise") && l.mail_hash.is_some()
 }
 
 #[cfg(not(feature = "deploy"))]
@@ -347,13 +418,26 @@ fn license_cli(args: &[String]) -> Option<i32> {
         Some("--remove-license") => return Some(2),
         _ => return None,
     }
+    // Werte auch aus Umgebung oder Datei, damit der Code nicht in Prozessliste und Logs steht.
     let (mut mail, mut code) = (None, None);
     let mut rest = args[1..].iter();
     while let Some(flag) = rest.next() {
-        let slot = match flag.as_str() { "--email" => &mut mail, "--code" => &mut code, _ => return Some(2) };
-        match rest.next() {
-            Some(v) if slot.is_none() => *slot = Some(v.trim().to_string()),
-            _ => return Some(2),
+        if flag == "--from-env" {
+            if mail.is_some() || code.is_some() { return Some(2) }
+            mail = std::env::var("CNVRTR_LICENSE_EMAIL").ok().map(|v| v.trim().to_string());
+            code = std::env::var("CNVRTR_LICENSE_CODE").ok().map(|v| v.trim().to_string());
+            continue;
+        }
+        let slot = match flag.as_str() { "--email" => &mut mail, "--code" | "--code-file" => &mut code, _ => return Some(2) };
+        let Some(v) = rest.next() else { return Some(2) };
+        if slot.is_some() { return Some(2) }
+        if flag == "--code-file" {
+            match std::fs::File::open(v).and_then(|f| { let mut t = String::new(); f.take(MAX_INPUT as u64 + 1).read_to_string(&mut t).map(|_| t) }) {
+                Ok(t) => *slot = Some(t.trim().to_string()),
+                Err(e) => { eprintln!("Code-Datei nicht lesbar: {e}"); return Some(2) }
+            }
+        } else {
+            *slot = Some(v.trim().to_string());
         }
     }
     let (Some(mail), Some(code)) = (mail, code) else {
@@ -367,11 +451,11 @@ fn license_cli(args: &[String]) -> Option<i32> {
         Err(_) => { eprintln!("Der Code ist ungültig."); return Some(3) }
     };
     if !machine_allowed(&l) {
-        eprintln!("Diese Lizenz gilt für eine Person und lässt sich nicht für alle Benutzer installieren.");
+        eprintln!("Rechnerweit gehen nur Company- und Unlimited-Lizenzen mit Mail-Bindung.");
         return Some(7);
     }
     let Some(dir) = machine_dir() else { return Some(6) };
-    if let Err(e) = write_atomic(&dir, MACHINE_FILE, &format!("{mail}\n{code}\n")) {
+    if let Err(e) = prepare_machine_dir(&dir).and_then(|()| write_atomic(&dir, MACHINE_FILE, &format!("{mail}\n{code}\n"), 0o644)) {
         eprintln!("Schreiben nach {} fehlgeschlagen (Administratorrechte?): {e}", dir.display());
         return Some(6);
     }
@@ -455,7 +539,7 @@ fn activate_supporter(app: AppHandle, code: String, mail: String) -> Result<Valu
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     // Ungültige Codes kommen nie bis hier
     for (name, text) in [("supporter-mail", mail.trim()), ("supporter-code", code.trim())] {
-        write_atomic(&dir, name, text).map_err(|e| e.to_string())?;
+        write_atomic(&dir, name, text, 0o600).map_err(|e| e.to_string())?;
     }
     Ok(supporter_out((l, code.trim().to_string(), mail.trim().to_string())))
 }
@@ -591,12 +675,14 @@ fn main() {
             if let Ok(dir) = temp_dir(app.handle()) {
                 let _ = std::fs::remove_dir_all(&dir);
             }
-            // Selbsttest ohne Klicks: CNVRTR_SMOKE="eingabe|ausgabe"
+            // Selbsttest ohne Klicks: CNVRTR_SMOKE="eingabe|ausgabe". Nur mit Feature „smoke“,
+            // weil er die Prüfung der Aufträge umgeht.
+            #[cfg(feature = "smoke")]
             if let Ok(spec) = std::env::var("CNVRTR_SMOKE") {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
                     let (input, output) = spec.split_once('|').expect("eingabe|ausgabe");
-                    let request = json!({"inputs": [input], "output": output, "format": output.rsplit('.').next()});
+                    let request = serde_json::json!({"inputs": [input], "output": output, "format": output.rsplit('.').next()});
                     let result = run_engine(&handle, None, &request);
                     println!("{result:?}");
                     handle.exit(if result.is_ok() { 0 } else { 1 });
@@ -648,11 +734,34 @@ mod tests {
     }
 
     #[test]
+    fn atomic_write_refuses_existing_link() {
+        let dir = std::env::temp_dir().join(format!("cnvrtr-atomic-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        write_atomic(&dir, "license", "a\nb\n", 0o600).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("license")).unwrap(), "a\nb\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(dir.join("license")).unwrap().permissions().mode() & 0o777, 0o600);
+            // Ein vorab gesetzter Link auf „license“ wird ersetzt, nicht beschrieben.
+            let victim = dir.join("victim");
+            std::fs::write(&victim, "unverändert").unwrap();
+            std::fs::remove_file(dir.join("license")).unwrap();
+            std::os::unix::fs::symlink(&victim, dir.join("license")).unwrap();
+            write_atomic(&dir, "license", "neu", 0o600).unwrap();
+            assert_eq!(std::fs::read_to_string(&victim).unwrap(), "unverändert");
+        }
+        let leftovers = std::fs::read_dir(&dir).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".new")).count();
+        assert_eq!(leftovers, 0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn machine_only_company_and_unlimited() {
         assert!(!machine_allowed(&check(V1).unwrap()), "Spende");
         assert!(!machine_allowed(&check(V2).unwrap()), "Single License");
         assert!(machine_allowed(&check(V11).unwrap()), "Company License");
-        assert!(machine_allowed(&check(V4).unwrap()), "Unlimited License");
+        assert!(!machine_allowed(&check(V4).unwrap()), "Unlimited ohne Mail-Bindung (alter Code)");
     }
 
     #[cfg(not(feature = "deploy"))]
@@ -676,6 +785,12 @@ mod tests {
         assert_eq!(a(&["--install-license", "--email", "a@b.c", "--code", "CNV1.x.y"]), Some(3));
         assert_eq!(a(&["--install-license", "--email", "a@b.c", "--code", &"A".repeat(5000)]), Some(3));
         assert_eq!(a(&["--remove-license", "--force"]), Some(2));
+        assert_eq!(a(&["--install-license", "--email", "a@b.c", "--code-file", "/nicht/vorhanden"]), Some(2));
+        assert_eq!(a(&["--install-license", "--from-env", "--email", "a@b.c"]), Some(2), "Quelle doppelt");
+        let file = std::env::temp_dir().join(format!("cnvrtr-code-{}", std::process::id()));
+        std::fs::write(&file, "CNV1.x.y\n").unwrap();
+        assert_eq!(a(&["--install-license", "--email", "a@b.c", "--code-file", file.to_str().unwrap()]), Some(3));
+        let _ = std::fs::remove_file(file);
     }
 
     #[test]
@@ -721,21 +836,21 @@ mod tests {
         let out = |name: &str| dir.join(name).to_str().unwrap().to_string();
         let ok = |r: Value, side: bool| check_request(&r, side).is_ok();
 
-        assert!(ok(json!({"inputs": [input], "output": out("a.docx")}), false));
-        assert!(ok(json!({"inputs": [input], "outputDir": dir.to_str().unwrap(), "format": "odt"}), false));
-        assert!(ok(json!({"action": "merge", "inputs": [input], "output": out("m.pdf")}), false));
-        assert!(ok(json!({"action": "languages"}), true));
+        assert!(ok(serde_json::json!({"inputs": [input], "output": out("a.docx")}), false));
+        assert!(ok(serde_json::json!({"inputs": [input], "outputDir": dir.to_str().unwrap(), "format": "odt"}), false));
+        assert!(ok(serde_json::json!({"action": "merge", "inputs": [input], "output": out("m.pdf")}), false));
+        assert!(ok(serde_json::json!({"action": "languages"}), true));
         // Falsche Endung, fremde Aktion, relative Pfade, „..“, Netzwerkpfad, fehlende Eingabe
-        assert!(!ok(json!({"inputs": [input], "output": out(".bashrc")}), false));
-        assert!(!ok(json!({"inputs": [input], "output": out("a.rtf"), "format": "docx"}), false));
-        assert!(!ok(json!({"action": "merge", "inputs": [input], "output": out("m.docx")}), false));
-        assert!(!ok(json!({"action": "download_language"}), false));
-        assert!(!ok(json!({"action": "merge", "inputs": [input], "output": out("m.pdf")}), true));
-        assert!(!ok(json!({"inputs": ["in.pdf"], "output": out("a.docx")}), false));
-        assert!(!ok(json!({"inputs": [input], "output": format!("{}/../a.docx", dir.display())}), false));
-        assert!(!ok(json!({"inputs": [input], "output": "//server/share/a.docx"}), false));
-        assert!(!ok(json!({"inputs": [out("fehlt.pdf")], "output": out("a.docx")}), false));
-        assert!(!ok(json!({"inputs": [input], "template": input}), false));
+        assert!(!ok(serde_json::json!({"inputs": [input], "output": out(".bashrc")}), false));
+        assert!(!ok(serde_json::json!({"inputs": [input], "output": out("a.rtf"), "format": "docx"}), false));
+        assert!(!ok(serde_json::json!({"action": "merge", "inputs": [input], "output": out("m.docx")}), false));
+        assert!(!ok(serde_json::json!({"action": "download_language"}), false));
+        assert!(!ok(serde_json::json!({"action": "merge", "inputs": [input], "output": out("m.pdf")}), true));
+        assert!(!ok(serde_json::json!({"inputs": ["in.pdf"], "output": out("a.docx")}), false));
+        assert!(!ok(serde_json::json!({"inputs": [input], "output": format!("{}/../a.docx", dir.display())}), false));
+        assert!(!ok(serde_json::json!({"inputs": [input], "output": "//server/share/a.docx"}), false));
+        assert!(!ok(serde_json::json!({"inputs": [out("fehlt.pdf")], "output": out("a.docx")}), false));
+        assert!(!ok(serde_json::json!({"inputs": [input], "template": input}), false));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -97,6 +97,19 @@ def main() -> int:
         if "Evilrtf Font;" not in text:
             failures.append("Schriftname fehlt in der RTF-Schrifttabelle")
 
+        # Zip-Bombe als Vorlage: wird vor dem Entpacken abgelehnt
+        import zipfile
+        import writers
+        bomb = Path(tmp) / "bomb.dotx"
+        with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("word/document.xml", b"\0" * (60 * 1024 * 1024))
+        try:
+            writers.check_template_archive(str(bomb))
+            failures.append("Zip-Bombe als Vorlage nicht erkannt")
+        except ValueError:
+            pass
+        writers.check_template_archive(str(template))  # echte Vorlage geht durch
+
     for failure in failures:
         print("FEHLER:", failure)
     print("OK" if not failures else f"{len(failures)} Fehler")

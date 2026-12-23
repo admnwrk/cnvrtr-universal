@@ -67,8 +67,30 @@ DOTX_TYPE = b"application/vnd.openxmlformats-officedocument.wordprocessingml.tem
 DOCX_TYPE = b"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
 
 
+# Grenzen gegen präparierte Vorlagen (Zip-Bomben): echte Firmenvorlagen liegen weit darunter.
+TEMPLATE_MAX_BYTES = 50 * 1024 * 1024   # entpackt, alle Teile zusammen
+TEMPLATE_MAX_ENTRIES = 2000
+TEMPLATE_MAX_RATIO = 200                # entpackt / gepackt je Teil
+
+
+def check_template_archive(path: str) -> None:
+    try:
+        with zipfile.ZipFile(path) as archive:
+            items = archive.infolist()
+    except zipfile.BadZipFile as exc:
+        raise ValueError("Vorlage ist keine gültige Word-Datei") from exc
+    if len(items) > TEMPLATE_MAX_ENTRIES:
+        raise ValueError("Vorlage enthält zu viele Teile")
+    if sum(i.file_size for i in items) > TEMPLATE_MAX_BYTES:
+        raise ValueError("Vorlage ist entpackt zu groß")
+    for item in items:
+        if item.file_size > 1024 * 1024 and item.file_size > TEMPLATE_MAX_RATIO * max(item.compress_size, 1):
+            raise ValueError("Vorlage enthält einen auffällig stark gepackten Teil")
+
+
 def _load_template(path: str) -> Document:
     """python-docx lehnt .dotx nur wegen des Inhaltstyps ab; eine Kopie mit geändertem Typ reicht."""
+    check_template_archive(path)
     try:
         doc = Document(path)
     except ValueError:

@@ -69,7 +69,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          toolchain: stable
+          toolchain: 1.100.1
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -195,6 +195,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -222,6 +224,13 @@ jobs:
           sha256sum Cnvrtr-Universal-* > SHA256SUMS
           cat SHA256SUMS
 
+      - name: Herkunft bestätigen (Build-Provenance)
+        # Signierte Bestätigung von GitHub, dass genau dieser Workflow die Dateien gebaut hat.
+        # Prüfen: gh attestation verify <datei> --repo admnwrk/cnvrtr-universal
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/Cnvrtr-Universal-*
+
       - name: Entwurf anlegen
         # Kein --prerelease: .../releases/latest überspringt Vorabversionen, die Download-Links liefen sonst ins Leere.
         env:
@@ -239,6 +248,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -262,6 +273,11 @@ jobs:
           rename "*.dmg" Cnvrtr-Universal-Deploy-macOS-arm64.dmg
           sha256sum Cnvrtr-Universal-Deploy-* > SHA256SUMS
           cat SHA256SUMS
+
+      - name: Herkunft bestätigen (Build-Provenance)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: deploy/Cnvrtr-Universal-Deploy-*
 
       - name: Hochladen und veröffentlichen
         # Schnittstelle von Centerstage: PUT je Datei (max. 300 MB, Hash im Header), dann POST publish mit SHA256SUMS.

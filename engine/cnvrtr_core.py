@@ -391,13 +391,21 @@ def convert(src: Path, dst: Path, lang: str, **options) -> dict:
                             "format": dst.suffix.lstrip(".").lower() or "docx", **options})
 
 
+MAX_MERGE_INPUTS = 200
+
+
 def merge_pdfs(request: dict) -> dict:
+    inputs = request["inputs"]
+    if len(inputs) > MAX_MERGE_INPUTS:
+        raise EngineError(f"Zu viele Dateien zum Zusammenführen (höchstens {MAX_MERGE_INPUTS})", "too_large")
     target = pdfium.PdfDocument.new()
     pages = 0
-    for path in request["inputs"]:
+    for path in inputs:
         if Path(path).suffix.lower() != ".pdf":
             raise EngineError("Zusammenführen geht nur mit PDFs", "merge_only_pdf")
         source = pdfium.PdfDocument(path)
+        if pages + len(source) > MAX_PAGES:
+            raise EngineError(f"Zu viele Seiten zum Zusammenführen (höchstens {MAX_PAGES})", "too_large")
         target.import_pages(source, index=pages)
         pages += len(source)
     output = Path(request["output"])
@@ -435,6 +443,18 @@ def _clean_typography(raw) -> dict:
     return base
 
 
+MAX_LANGUAGE_BYTES = 40 * 1024 * 1024   # größte tessdata_fast-Datei liegt deutlich darunter
+
+
+class _HttpsOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    """Weiterleitungen nur auf HTTPS (urllib folgt sonst auch auf http://)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.lower().startswith("https://"):
+            raise EngineError("Unsichere Weiterleitung beim Download", "checksum")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def download_language(request: dict) -> dict:
     code = request.get("code")
     if code not in DOWNLOADABLE:
@@ -443,10 +463,18 @@ def download_language(request: dict) -> dict:
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_suffix(".part")
     context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context), _HttpsOnlyRedirect())
+    digest = hashlib.sha256()
     try:
-        with urllib.request.urlopen(TESSDATA_URL + target.name, timeout=300, context=context) as response, part.open("wb") as handle:
-            shutil.copyfileobj(response, handle)
-        digest = hashlib.sha256(part.read_bytes()).hexdigest()
+        with opener.open(TESSDATA_URL + target.name, timeout=300) as response, part.open("wb") as handle:
+            size = 0
+            while chunk := response.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_LANGUAGE_BYTES:
+                    raise EngineError("Download größer als erwartet", "checksum")
+                digest.update(chunk)
+                handle.write(chunk)
+        digest = digest.hexdigest()
         if digest != TESSDATA_SHA256.get(target.name):
             raise EngineError("Download beschädigt oder verändert (Prüfsumme falsch)", "checksum")
         part.replace(target)

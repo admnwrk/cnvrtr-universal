@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Silent-Installation mit Lizenz:
-     msiexec /i Cnvrtr-Universal-Windows-x64.msi /qn EMAIL=kaeufer@example.com CODE=CNV1.xxx.yyy
+     msiexec /i Cnvrtr-Universal-Deploy-Windows-x64.msi /qn EMAIL=kaeufer@example.com CODE=CNV1.xxx.yyy
+     msiexec /i Cnvrtr-Universal-Deploy-Windows-x64.msi /qn EMAIL=kaeufer@example.com CODEFILE=\\server\share\code.txt
+     Zusätzliche Argumente in den Werten verwirft die App (strikte Prüfung, Exit 2 → Installation schlägt fehl).
      Die App prüft Code und Mail selbst und schreibt %ProgramData%\Cnvrtr\license. -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Fragment>
     <Property Id="EMAIL" Secure="yes" Hidden="yes" />
     <Property Id="CODE" Secure="yes" Hidden="yes" />
+    <Property Id="CODEFILE" Secure="yes" />
     <DirectoryRef Id="INSTALLDIR">
       <Component Id="CnvrtrLicenseHook" Guid="6F0C2A51-9E3B-4C7D-8A12-3B5E7D9F1C24" Win64="$(var.Win64)">
         <RegistryValue Root="HKLM" Key="Software\adminwerk\Cnvrtr Universal" Name="LicenseHook"
@@ -16,8 +19,12 @@
     <CustomAction Id="CnvrtrInstallLicense" FileKey="Path" Execute="deferred" Impersonate="no"
                   Return="check" HideTarget="yes"
                   ExeCommand="--install-license --email &quot;[EMAIL]&quot; --code &quot;[CODE]&quot;" />
+    <CustomAction Id="CnvrtrInstallLicenseFile" FileKey="Path" Execute="deferred" Impersonate="no"
+                  Return="check" HideTarget="yes"
+                  ExeCommand="--install-license --email &quot;[EMAIL]&quot; --code-file &quot;[CODEFILE]&quot;" />
     <InstallExecuteSequence>
-      <Custom Action="CnvrtrInstallLicense" After="InstallFiles">EMAIL AND CODE AND NOT REMOVE</Custom>
+      <Custom Action="CnvrtrInstallLicense" After="InstallFiles">EMAIL AND CODE AND NOT CODEFILE AND NOT REMOVE</Custom>
+      <Custom Action="CnvrtrInstallLicenseFile" After="CnvrtrInstallLicense">EMAIL AND CODEFILE AND NOT REMOVE</Custom>
     </InstallExecuteSequence>
   </Fragment>
 </Wix>

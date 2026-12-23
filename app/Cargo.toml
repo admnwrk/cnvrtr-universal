@@ -7,6 +7,8 @@ edition = "2021"
 [features]
 # Deploy-Variante: rechnerweite Lizenz und --install-license (nur für Käufer von Company/Unlimited)
 deploy = []
+# Selbsttest ohne Klicks (CNVRTR_SMOKE); nie in ausgelieferten Builds
+smoke = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
